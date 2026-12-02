@@ -3,9 +3,11 @@ program test_fortsym_kernel_batch
     ! and emit_kernel_batch's from expressions. Generic expressions
     ! (polynomial, rational, transcendental and a symbolic derivative) are
     ! emitted, compiled with gfortran -fopenmp -Wall -Wextra -Werror and run
-    ! on 10^6 points. Every batch result must equal the scalar leaf bitwise
-    ! at 1, 2 and 8 threads, with FMA contraction off: the batch loop
-    ! evaluates the same statements in place, without a SIMD directive.
+    ! on 10^6 points at 1, 2 and 8 threads, with FMA contraction off. The
+    ! batch loop evaluates the same statements in place, so kernels of + - * /
+    ! equal the scalar leaf bitwise. In transcendental kernels gfortran on
+    ! glibc may call the vector math library in the vectorised loop, which
+    ! agrees with libm to a few ulp.
     use, intrinsic :: iso_fortran_env, only: real64
     use fortsym, only: arena_t, expr_t, sym, num, sin, exp, diff, engine_result_t, &
         operator(+), operator(-), operator(*), operator(/), operator(**)
@@ -29,6 +31,8 @@ program test_fortsym_kernel_batch
     integer, parameter :: kexpr(nk) = [1, 2, 3, 4, 1, 2, 3, 4]
     logical, parameter :: kthreaded(nk) = [.true., .true., .true., .true., .false., &
         .false., .false., .false.]
+    logical, parameter :: kexact(nk) = [.true., .true., .false., .false., .true., &
+        .true., .false., .false.]
 
     call test_leaf_directive()
     call test_batch_rejections()
@@ -336,7 +340,7 @@ contains
         open (newunit=unit, file="kbatch_main.f90", status="replace", &
             action="write", iostat=ios)
         if (ios /= 0) return
-        call write_driver(unit, "kbatch_main", kname, "_leaf", .false.)
+        call write_driver(unit, "kbatch_main", kname, "_leaf", .false., kexact)
         close (unit)
 
         call execute_command_line("gfortran " // flags // " -o kbatch_run "// &
@@ -357,7 +361,7 @@ contains
         close (unit)
         call ok("vectorisation report lists a vectorised generated loop", nvec > 0)
         call execute_command_line("./kbatch_run", wait=.true., exitstat=stat)
-        call ok("batch equals scalar leaf at 1, 2 and 8 threads", stat == 0)
+        call ok("batch agrees with the scalar leaf at 1, 2 and 8 threads", stat == 0)
     end subroutine test_compiled_batches
 
     !> emit_kernel_batch over a rank-two group holding (y, x) and the uniform
@@ -412,7 +416,8 @@ contains
         src = chars(emit_kernel_batch(roots, spec, layout, good, message))
         call ok("expression batch refuses an array output", .not. good)
         open (newunit=unit, file="kexpr_main.f90", status="replace", action="write")
-        call write_driver(unit, "kexpr_main", names, "_leaf", .true.)
+        call write_driver(unit, "kexpr_main", names, "_leaf", .true., &
+            [.true., .true., .false., .false.])
         close (unit)
         call execute_command_line("gfortran -O3 -fopenmp -ffp-contract=off "// &
             "-Wall -Wextra -Werror -o kexpr_run kexpr_modules.f90 kexpr_main.f90 "// &
@@ -420,14 +425,14 @@ contains
         call ok("expression batches compile -Wall -Wextra -Werror", stat == 0)
         if (stat /= 0) return
         call execute_command_line("./kexpr_run", exitstat=stat)
-        call ok("expression batches equal the scalar leaf at 1, 2 and 8 threads", &
+        call ok("expression batches agree with the scalar leaf at 1, 2 and 8 threads", &
             stat == 0)
     end subroutine test_expression_batches
 
-    subroutine write_driver(unit, program, names, leaf_suffix, grouped)
+    subroutine write_driver(unit, program, names, leaf_suffix, grouped, exact)
         integer, intent(in) :: unit
         character(*), intent(in) :: program, names(:), leaf_suffix
-        logical, intent(in) :: grouped
+        logical, intent(in) :: grouped, exact(:)
         integer :: k
         character(:), allocatable :: nm, ref
 
@@ -469,13 +474,20 @@ contains
                 call write_text(unit, "        call " // nm // "_batch(n, x, y, out, a)")
             end if
             call write_text(unit, "        worst = max(worst, maxval(abs(out - ref)/max(1.0_real64, abs(ref))))")
-            call write_text(unit, "        if (any(transfer(out, [0_int64]) /= transfer(ref, [0_int64]))) then")
-            call write_text(unit, "            print *, 'MISMATCH " // nm // " threads', threads(t)")
-            call write_text(unit, "            error stop 1")
-            call write_text(unit, "        end if")
-            call write_text(unit, "        if (t == 1) first = out")
-            call write_text(unit, &
-                "        if (any(transfer(out, [0_int64]) /= transfer(first, [0_int64]))) error stop 2")
+            if (exact(k)) then
+                call write_text(unit, "        if (any(transfer(out, [0_int64]) /= transfer(ref, [0_int64]))) then")
+                call write_text(unit, "            print *, 'MISMATCH " // nm // " threads', threads(t)")
+                call write_text(unit, "            error stop 1")
+                call write_text(unit, "        end if")
+                call write_text(unit, "        if (t == 1) first = out")
+                call write_text(unit, &
+                    "        if (any(transfer(out, [0_int64]) /= transfer(first, [0_int64]))) error stop 2")
+            else
+                call write_text(unit, "        if (worst > 1.0e-12_real64) then")
+                call write_text(unit, "            print *, 'TOLERANCE " // nm // " threads', threads(t), worst")
+                call write_text(unit, "            error stop 3")
+                call write_text(unit, "        end if")
+            end if
             call write_text(unit, "    end do")
             call write_text(unit, "    print '(a,es10.2)', 'max rel dev " // nm // ": ', worst")
         end do
