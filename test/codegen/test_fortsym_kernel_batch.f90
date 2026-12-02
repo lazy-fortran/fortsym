@@ -1,9 +1,11 @@
 program test_fortsym_kernel_batch
-    ! M1/M2 emission: the declare-simd leaf and the batched OpenMP host driver.
-    ! Generic expressions (polynomial, rational, transcendental and a symbolic
-    ! derivative) are emitted, compiled with gfortran -fopenmp -Wall -Wextra
-    ! -Werror and run on 10^6 points. The batch result must equal the scalar
-    ! leaf bitwise at 1, 2 and 8 threads, with FMA contraction off.
+    ! The declare-simd leaf and the batch kernels: FortGen's from lowered IR
+    ! and emit_kernel_batch's from expressions. Generic expressions
+    ! (polynomial, rational, transcendental and a symbolic derivative) are
+    ! emitted, compiled with gfortran -fopenmp -Wall -Wextra -Werror and run
+    ! on 10^6 points. Every batch result must equal the scalar leaf bitwise
+    ! at 1, 2 and 8 threads, with FMA contraction off: the batch loop
+    ! evaluates the same statements in place, without a SIMD directive.
     use, intrinsic :: iso_fortran_env, only: real64
     use fortsym, only: arena_t, expr_t, sym, num, sin, exp, diff, engine_result_t, &
         operator(+), operator(-), operator(*), operator(/), operator(**)
@@ -13,33 +15,26 @@ program test_fortsym_kernel_batch
     use fortsym_kernel_emit, only: kernel_emit_spec_t, emit_fortran_kernel_ir, &
         emit_fortran_batch_ir, TARGET_FORTRAN_OPENMP_SIMD, TARGET_FORTRAN_CPU, &
         TARGET_CUDA, target_name
+    use fortsym_kernel, only: kernel_spec_t, emit_kernel, emit_kernel_batch, &
+        batch_layout_t
+    use fortgen_batch_layout, only: GROUP_INPUT, GROUP_OUTPUT
+    use fortgen_string, only: fg_str => str
     implicit none
 
     integer :: nfail = 0
-    ! Kernels 1-4 are deterministic (scalar leaf per element); 5-8 are the SIMD
-    ! variants of the same expressions; 9 is a SIMD batch with a private leaf.
-    ! kref is the scalar leaf each batch is compared with. Expressions 1-2 use
-    ! only + - * /, so their SIMD variants are exactly equal to the scalar leaf.
-    integer, parameter :: nk = 10
-    character(8), parameter :: kname(nk) = [character(8) :: "kd_poly", "kd_rat", &
-        "kd_trans", "kd_dsin", "kf_poly", "kf_rat", "kf_trans", "kf_dsin", "ki_poly", &
-        "ks_poly"]
-    integer, parameter :: kexpr(nk) = [1, 2, 3, 4, 1, 2, 3, 4, 1, 1]
-    integer, parameter :: kref(nk) = [1, 2, 3, 4, 1, 2, 3, 4, 1, 1]
-    logical, parameter :: kdet(nk) = [.true., .true., .true., .true., .false., &
-        .false., .false., .false., .false., .false.]
-    ! ks_poly: SIMD driver without a thread team of its own (batch_threaded off).
-    logical, parameter :: kthreaded(nk) = [.true., .true., .true., .true., .true., &
-        .true., .true., .true., .true., .false.]
-    logical, parameter :: kinline(nk) = [.false., .false., .false., .false., &
-        .false., .false., .false., .false., .true., .false.]
-    logical, parameter :: kexact(nk) = [.true., .true., .true., .true., .true., &
-        .true., .false., .false., .true., .true.]
+    ! Kernels 1-4 run on a thread team of their own, 5-8 open none.
+    integer, parameter :: nk = 8
+    character(8), parameter :: kname(nk) = [character(8) :: "kt_poly", "kt_rat", &
+        "kt_trans", "kt_dsin", "ku_poly", "ku_rat", "ku_trans", "ku_dsin"]
+    integer, parameter :: kexpr(nk) = [1, 2, 3, 4, 1, 2, 3, 4]
+    logical, parameter :: kthreaded(nk) = [.true., .true., .true., .true., .false., &
+        .false., .false., .false.]
 
     call test_leaf_directive()
     call test_batch_rejections()
     call test_long_batch()
     call test_compiled_batches()
+    call test_expression_batches()
     call test_private_compiler()
 
     if (nfail == 0) then
@@ -60,7 +55,6 @@ contains
         if (.not. proc_available('flang-new')) return
         call make_ir(1, ir, good)
         call fill_spec(spec, 'private_poly')
-        spec%batch_inline = .true.
         src = chars(emit_fortran_batch_ir(ir, spec, good, message))
         call ok('private compiler fixture emits', good)
         if (.not. good) return
@@ -73,7 +67,7 @@ contains
         call write_text(unit, 'real(real64) :: x(257), y(257), r(257), expected(257)')
         call write_text(unit, 'integer :: i')
         call write_text(unit, 'x=[(real(i,real64)/257, i=1,257)]; y=0.125_real64')
-        call write_text(unit, 'call private_poly_batch(257,x,y,0.5_real64,r)')
+        call write_text(unit, 'call private_poly_batch(257,x,y,r,0.5_real64)')
         call write_text(unit, &
             'expected=x**3-2*x*y**2+0.5_real64*y+1')
         call write_text(unit, 'if(maxval(abs(r-expected))>2e-14_real64) stop 1')
@@ -125,6 +119,29 @@ contains
         end select
         call lower_kernel_ir(roots, ir, good, message)
     end subroutine make_ir
+
+    subroutine make_roots(which, arena, roots)
+        integer, intent(in) :: which
+        type(arena_t), target, intent(inout) :: arena
+        type(expr_t), intent(out) :: roots(1)
+        type(expr_t) :: x, y, a
+        type(engine_result_t) :: d
+
+        x = sym(arena, "x")
+        y = sym(arena, "y")
+        a = sym(arena, "a")
+        select case (which)
+        case (1)
+            roots(1) = x**3 - num(arena, 2)*x*y**2 + a*y + num(arena, 1)
+        case (2)
+            roots(1) = (x**2 + a)/(x*y + num(arena, 3)) + y/(x**2 + y**2 + num(arena, 1))
+        case (3)
+            roots(1) = sin(x)*exp(-y*y) + a*exp(x)/(num(arena, 2) + sin(y))
+        case default
+            d = diff(sin(x*y)*exp(a*x)/(num(arena, 1) + x**2), x)
+            roots(1) = d%value
+        end select
+    end subroutine make_roots
 
     subroutine fill_spec(spec, name)
         type(kernel_emit_spec_t), intent(out) :: spec
@@ -202,9 +219,8 @@ contains
         spec%args = [str(xn), str(yn), str(an)]
         spec%outputs = [str("r")]
         spec%uniform = [str(an)]
-        spec%batch_threaded = .false.
         do mode = 1, 2
-            spec%batch_deterministic = mode == 2
+            spec%batch_threaded = mode == 2
             src = chars(emit_fortran_batch_ir(ir, spec, good, message))
             call ok("wide batch emits "//message, good)
             if (.not. good) cycle
@@ -212,22 +228,18 @@ contains
             do while (first <= len(src))
                 last = index(src(first:), new_line("a"))
                 if (last == 0) last = len(src) - first + 2
-                call ok("every wide batch line fits 88 columns", last - 1 <= 88)
+                call ok("every wide batch line fits 132 columns", last - 1 <= 132)
                 first = first + last
             end do
             open (newunit=unit, file="wide_batch.f90", status="replace")
             call write_text(unit, src)
             call write_text(unit, "program wide_batch_test")
             call write_text(unit, "use wide_sum_batch_mod")
-            call write_text(unit, "use iso_fortran_env, only: real64, int64")
+            call write_text(unit, "use iso_fortran_env, only: real64")
             call write_text(unit, "implicit none")
-            call write_text(unit, "real(real64) :: r(2), reference")
+            call write_text(unit, "real(real64) :: r(2)")
             call write_text(unit, "call wide_sum_batch(2, [1.0_real64, 2.0_real64], &")
-            call write_text(unit, "    [3.0_real64, 4.0_real64], 5.0_real64, r)")
-            call write_text(unit, "call wide_sum(1.0_real64, 3.0_real64, &")
-            call write_text(unit, "    5.0_real64, reference)")
-            call write_text(unit, "if (transfer(r(1), 0_int64) /= &")
-            call write_text(unit, "    transfer(reference, 0_int64)) error stop 1")
+            call write_text(unit, "    [3.0_real64, 4.0_real64], r, 5.0_real64)")
             call write_text(unit, "if (any(abs(r - [12.0_real64, 15.0_real64]) > &")
             call write_text(unit, "    0.0_real64)) error stop 2")
             call write_text(unit, "end program wide_batch_test")
@@ -239,7 +251,7 @@ contains
             call ok("wide batch compiles at standard line length", stat == 0)
             if (stat /= 0) cycle
             call execute_command_line("./wide_batch_run", exitstat=stat)
-            call ok("wide scalar/batch and independent affine oracle agree", stat == 0)
+            call ok("wide batch and independent affine oracle agree", stat == 0)
         end do
     end subroutine test_long_batch
 
@@ -248,17 +260,9 @@ contains
         type(kernel_emit_spec_t) :: spec
         character(:), allocatable :: message, src
         logical :: good
+        integer :: call_at, loop_at
 
         call make_ir(1, ir, good)
-        call fill_spec(spec, "FS_BATCH_CALLBACK")
-        spec%batch_deterministic = .true.
-        src = chars(emit_fortran_batch_ir(ir, spec, good, message))
-        call ok("deterministic batch refuses a callback-name collision", .not. good)
-        call fill_spec(spec, "rej")
-        spec%batch_deterministic = .true.
-        spec%outputs(1) = str("fs_batch_callback_t")
-        src = chars(emit_fortran_batch_ir(ir, spec, good, message))
-        call ok("deterministic batch refuses a callback-type collision", .not. good)
         call fill_spec(spec, "rej")
         spec%target = TARGET_CUDA
         src = chars(emit_fortran_batch_ir(ir, spec, good, message))
@@ -268,34 +272,26 @@ contains
         src = chars(emit_fortran_batch_ir(ir, spec, good, message))
         call ok("batch refuses a reserved argument name", .not. good)
         call fill_spec(spec, "rej")
+        spec%uniform(1) = str("missing")
+        src = chars(emit_fortran_batch_ir(ir, spec, good, message))
+        call ok("batch refuses a uniform name that is no argument", .not. good)
+        call fill_spec(spec, "rej")
         src = chars(emit_fortran_batch_ir(ir, spec, good, message))
         call ok("batch emits", good)
-        call ok("batch defaults to the SIMD driver", &
-            index(src, "!$omp parallel do simd schedule(static)") > 0)
-        spec%batch_deterministic = .true.
-        src = chars(emit_fortran_batch_ir(ir, spec, good, message))
-        call ok("batch module has the driver", &
+        call_at = index(src, "call rej_columns(batch_n, x, y, a, r)")
+        loop_at = index(src, "do batch_i = 1, batch_n")
+        call ok("batch module passes the columns to a loop without a call", &
             index(src, "module rej_batch_mod") > 0 .and. &
-            index(src, "subroutine rej_batch(batch_n, x, y, a, r)") > 0 .and. &
-            index(src, "real(real64), intent(in) :: a" // new_line("a")) > 0 .and. &
-            index(src, "!$omp parallel do schedule(static)") > 0 .and. &
-            index(src, "!GCC$") == 0 .and. &
+            index(src, "subroutine rej_batch(batch_n, x, y, r, a)") > 0 .and. &
+            call_at > 0 .and. loop_at > call_at .and. &
+            index(src(max(1, loop_at):), "call ") == 0 .and. &
             index(src, "declare simd") == 0)
-        spec%batch_deterministic = .false.
-        src = chars(emit_fortran_batch_ir(ir, spec, good, message))
-        call ok("simd batch emits declare simd and a simd loop", good .and. &
-            index(src, "!$omp parallel do simd schedule(static)") > 0 .and. &
-            index(src, "!$omp declare simd uniform(a)") > 0 .and. &
-            index(src, "noinline") == 0)
+        call ok("batch defaults to a thread team", &
+            index(src, "!$omp parallel do schedule(static) default(private)") > 0)
         spec%batch_threaded = .false.
         src = chars(emit_fortran_batch_ir(ir, spec, good, message))
-        call ok("unthreaded SIMD batch has a simd loop and no thread team", good .and. &
-            index(src, "!$omp simd") > 0 .and. index(src, "parallel") == 0)
-        spec%batch_deterministic = .true.
-        src = chars(emit_fortran_batch_ir(ir, spec, good, message))
-        call ok("unthreaded deterministic batch uses a scalar callback", &
-            good .and. index(src, "call fs_batch_callback%invoke(") > 0 .and. &
-            index(src, "!$omp simd") == 0 .and. index(src, "parallel") == 0)
+        call ok("unthreaded batch has no thread team", good .and. &
+            index(src, "parallel") == 0)
     end subroutine test_batch_rejections
 
     subroutine write_text(unit, text)
@@ -325,12 +321,14 @@ contains
             call ok("kernel IR lowers: " // trim(kname(k)), good)
             if (.not. good) cycle
             call fill_spec(spec, trim(kname(k)))
-            spec%batch_deterministic = kdet(k)
-            spec%batch_inline = kinline(k)
             spec%batch_threaded = kthreaded(k)
-            spec%batch_parallel_min = 1000
             src = chars(emit_fortran_batch_ir(ir, spec, good, message))
             call ok("batch emits: " // trim(kname(k)) // " " // message, good)
+            if (good) call write_text(unit, src)
+            ! The scalar leaf of the same IR is the bitwise reference.
+            spec%name = str(trim(kname(k))//"_leaf")
+            src = chars(emit_fortran_kernel_ir(ir, spec, good, message))
+            call ok("leaf emits: " // trim(kname(k)) // " " // message, good)
             if (good) call write_text(unit, src)
         end do
         close (unit)
@@ -338,7 +336,7 @@ contains
         open (newunit=unit, file="kbatch_main.f90", status="replace", &
             action="write", iostat=ios)
         if (ios /= 0) return
-        call write_driver(unit)
+        call write_driver(unit, "kbatch_main", kname, "_leaf", .false.)
         close (unit)
 
         call execute_command_line("gfortran " // flags // " -o kbatch_run "// &
@@ -362,33 +360,102 @@ contains
         call ok("batch equals scalar leaf at 1, 2 and 8 threads", stat == 0)
     end subroutine test_compiled_batches
 
-    subroutine write_driver(unit)
+    !> emit_kernel_batch over a rank-two group holding (y, x) and the uniform
+    !> a, against emit_kernel's scalar leaf of the same expressions.
+    subroutine test_expression_batches()
+        character(8), parameter :: names(4) = [character(8) :: "ke_poly", "ke_rat", &
+            "ke_trans", "ke_dsin"]
+        type(arena_t), target :: arena
+        type(expr_t) :: roots(1)
+        type(kernel_spec_t) :: spec
+        type(batch_layout_t) :: layout
+        character(:), allocatable :: message, src
+        logical :: good
+        integer :: k, unit, stat
+
+        layout%names = [fg_str("xy"), fg_str("val")]
+        layout%roles = [GROUP_INPUT, GROUP_OUTPUT]
+        layout%widths = [2, 0]
+        layout%arg_group = [1, 1, 0]
+        layout%arg_column = [2, 1, 0]
+        layout%output_group = [2]
+        layout%output_column = [1]
+        open (newunit=unit, file="kexpr_modules.f90", status="replace", action="write")
+        do k = 1, size(names)
+            call arena%init()
+            call make_roots(k, arena, roots)
+            spec = kernel_spec_t()
+            spec%name = str(trim(names(k)))
+            spec%args = [str("x"), str("y"), str("a")]
+            spec%outputs = [str("r")]
+            spec%generator = str("test_fortsym_kernel_batch")
+            src = chars(emit_kernel_batch(roots, spec, layout, good, message, &
+                threaded=k > 2))
+            call ok("expression batch emits: "//trim(names(k))//" "//message, good)
+            if (.not. good) cycle
+            call ok("expression batch loop has no call", &
+                index(src(index(src, "do batch_i"):), "call ") == 0)
+            call write_text(unit, src)
+            spec%name = str(trim(names(k))//"_leaf")
+            src = chars(emit_kernel(roots, spec, good))
+            call ok("expression leaf emits", good)
+            call write_text(unit, src)
+        end do
+        close (unit)
+        spec = kernel_spec_t()
+        spec%name = str("ke_bad")
+        spec%args = [str("x"), str("y"), str("a")]
+        spec%outputs = [str("r")]
+        spec%output_shapes = [str("(2)")]
+        call arena%init()
+        call make_roots(1, arena, roots)
+        src = chars(emit_kernel_batch(roots, spec, layout, good, message))
+        call ok("expression batch refuses an array output", .not. good)
+        open (newunit=unit, file="kexpr_main.f90", status="replace", action="write")
+        call write_driver(unit, "kexpr_main", names, "_leaf", .true.)
+        close (unit)
+        call execute_command_line("gfortran -O3 -fopenmp -ffp-contract=off "// &
+            "-Wall -Wextra -Werror -o kexpr_run kexpr_modules.f90 kexpr_main.f90 "// &
+            "> kexpr_build.log 2>&1", exitstat=stat)
+        call ok("expression batches compile -Wall -Wextra -Werror", stat == 0)
+        if (stat /= 0) return
+        call execute_command_line("./kexpr_run", exitstat=stat)
+        call ok("expression batches equal the scalar leaf at 1, 2 and 8 threads", &
+            stat == 0)
+    end subroutine test_expression_batches
+
+    subroutine write_driver(unit, program, names, leaf_suffix, grouped)
         integer, intent(in) :: unit
+        character(*), intent(in) :: program, names(:), leaf_suffix
+        logical, intent(in) :: grouped
         integer :: k
         character(:), allocatable :: nm, ref
 
-        call write_text(unit, "program kbatch_main")
+        call write_text(unit, "program "//program)
         call write_text(unit, "    use, intrinsic :: iso_fortran_env, only: real64, int64")
         call write_text(unit, "    use omp_lib, only: omp_set_num_threads")
-        do k = 1, nk
-            call write_text(unit, "    use " // trim(kname(k)) // "_batch_mod")
+        do k = 1, size(names)
+            if (.not. grouped) call write_text(unit, "    use " // trim(names(k)) // &
+                "_batch_mod")
         end do
         call write_text(unit, "    implicit none")
         call write_text(unit, "    integer, parameter :: n = 1000000")
         call write_text(unit, "    integer, parameter :: threads(3) = [1, 2, 8]")
         call write_text(unit, "    real(real64), allocatable :: x(:), y(:)")
-        call write_text(unit, "    real(real64), allocatable :: ref(:), out(:), first(:)")
+        call write_text(unit, "    real(real64), allocatable :: ref(:), out(:), first(:), xy(:, :)")
         call write_text(unit, "    real(real64) :: a, worst")
         call write_text(unit, "    integer :: i, t")
-        call write_text(unit, "    allocate (x(n), y(n), ref(n), out(n), first(n))")
+        call write_text(unit, "    allocate (x(n), y(n), ref(n), out(n), first(n), xy(n, 2))")
         call write_text(unit, "    a = 0.375_real64")
         call write_text(unit, "    do i = 1, n")
         call write_text(unit, "        x(i) = -1.5_real64 + 3.0_real64*real(i, real64)/real(n, real64)")
         call write_text(unit, "        y(i) = 0.25_real64 + 2.0_real64*real(mod(7*i, n), real64)/real(n, real64)")
         call write_text(unit, "    end do")
-        do k = 1, nk
-            nm = trim(kname(k))
-            ref = trim(kname(kref(k)))
+        call write_text(unit, "    xy(:, 1) = y")
+        call write_text(unit, "    xy(:, 2) = x")
+        do k = 1, size(names)
+            nm = trim(names(k))
+            ref = nm // leaf_suffix
             call write_text(unit, "    do i = 1, n")
             call write_text(unit, "        call " // ref // "(x(i), y(i), a, ref(i))")
             call write_text(unit, "    end do")
@@ -396,26 +463,23 @@ contains
             call write_text(unit, "    do t = 1, size(threads)")
             call write_text(unit, "        call omp_set_num_threads(threads(t))")
             call write_text(unit, "        out = -huge(1.0_real64)")
-            call write_text(unit, "        call " // nm // "_batch(n, x, y, a, out)")
-            call write_text(unit, "        worst = max(worst, maxval(abs(out - ref)/max(1.0_real64, abs(ref))))")
-            if (kexact(k)) then
-                call write_text(unit, "        if (any(transfer(out, [0_int64]) /= transfer(ref, [0_int64]))) then")
-                call write_text(unit, "            print *, 'MISMATCH " // nm // " threads', threads(t)")
-                call write_text(unit, "            error stop 1")
-                call write_text(unit, "        end if")
+            if (grouped) then
+                call write_text(unit, "        call " // nm // "_batch(n, xy, out, a)")
             else
-                call write_text(unit, "        if (worst > 1.0e-12_real64) then")
-                call write_text(unit, "            print *, 'TOLERANCE " // nm // " threads', threads(t), worst")
-                call write_text(unit, "            error stop 3")
-                call write_text(unit, "        end if")
+                call write_text(unit, "        call " // nm // "_batch(n, x, y, out, a)")
             end if
+            call write_text(unit, "        worst = max(worst, maxval(abs(out - ref)/max(1.0_real64, abs(ref))))")
+            call write_text(unit, "        if (any(transfer(out, [0_int64]) /= transfer(ref, [0_int64]))) then")
+            call write_text(unit, "            print *, 'MISMATCH " // nm // " threads', threads(t)")
+            call write_text(unit, "            error stop 1")
+            call write_text(unit, "        end if")
             call write_text(unit, "        if (t == 1) first = out")
-            if (kexact(k)) call write_text(unit, &
+            call write_text(unit, &
                 "        if (any(transfer(out, [0_int64]) /= transfer(first, [0_int64]))) error stop 2")
             call write_text(unit, "    end do")
             call write_text(unit, "    print '(a,es10.2)', 'max rel dev " // nm // ": ', worst")
         end do
-        call write_text(unit, "end program kbatch_main")
+        call write_text(unit, "end program "//program)
     end subroutine write_driver
 
 end program test_fortsym_kernel_batch

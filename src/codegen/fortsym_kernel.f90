@@ -34,6 +34,8 @@ module fortsym_kernel
         TARGET_SIMD_VALUE => TARGET_FORTRAN_OPENMP_SIMD, &
         TARGET_METAL_VALUE => TARGET_METAL, &
         target_directives, target_is_valid, target_name
+    use fortgen_string, only: fg_str => str, fg_chars => chars
+    use fortgen_batch_layout, only: batch_layout_t, GROUP_INPUT, validate_batch_layout
     use fortsym_precision, only: PRECISION_REAL64, PRECISION_REAL32, &
         PRECISION_MIXED, precision_is_valid, precision_name
     implicit none
@@ -42,7 +44,8 @@ module fortsym_kernel
     public :: kernel_spec_t, cse_result_t, operation_count_t
     public :: operation_cost_record_t
     public :: cse_analyse, count_operations, operation_cost
-    public :: emit_cost_record, emit_kernel, emit_statements
+    public :: emit_cost_record, emit_kernel, emit_statements, emit_kernel_batch
+    public :: batch_layout_t
     public :: KERNEL_SUBROUTINE, KERNEL_SNIPPET
     public :: TARGET_DEFAULT, TARGET_FORTRAN_CPU
     public :: TARGET_FORTRAN_OPENMP_TARGET, TARGET_FORTRAN_OPENACC
@@ -1303,6 +1306,364 @@ contains
 
         s = b%to_str()
     end function emit_kernel
+
+    !> Batch form of `emit_kernel` over FortGen's batch layout:
+    !> `name_batch(batch_n, groups..., uniforms...)` passes the group columns
+    !> to the internal procedure `name_columns`, which takes one rank-one
+    !> dummy per varying argument and output and evaluates the leaf's
+    !> statements in its loop over the points. The loop contains no call, and
+    !> distinct dummies cannot alias, so compilers vectorise it at their
+    !> default settings. `threaded` runs the loop on a thread team; leave it
+    !> off when the caller is inside its own parallel region.
+    function emit_kernel_batch(roots, spec_in, layout, ok, message, threaded) result(s)
+        type(expr_t), intent(in) :: roots(:)
+        type(kernel_spec_t), intent(in) :: spec_in
+        type(batch_layout_t), intent(in) :: layout
+        logical, intent(out) :: ok
+        character(:), allocatable, intent(out) :: message
+        logical, intent(in), optional :: threaded
+        type(str_t) :: s
+
+        type(strbuf_t) :: b, body, header
+        type(cse_result_t) :: res
+        type(arena_t), target :: mapped_arena
+        type(expr_t), allocatable :: mapped_roots(:)
+        type(kernel_spec_t) :: mapped_spec, spec
+        type(str_t), allocatable :: original_names(:), emitted_names(:), check_names(:)
+        type(str_t), allocatable :: varying(:), loads(:)
+        logical, allocatable :: changed_names(:)
+        character(:), allocatable :: name, inner, kind_alias, input_type, output_type, pure_prefix
+        character(:), allocatable :: prefix, statements
+        integer :: k, j, g, n_varying
+        logical :: team
+
+        s = str("")
+        ok = .false.
+        team = .false.
+        if (present(threaded)) team = threaded
+        spec = spec_in
+        if (.not. allocated(spec%bindings)) call active_bindings(spec%bindings)
+        message = "kernel emitter: batch kernels take scalar real arguments and outputs"
+        if (allocated(spec%arg_shapes) .or. allocated(spec%output_shapes) .or. &
+            allocated(spec%output_references) .or. allocated(spec%arg_types) .or. &
+            allocated(spec%arg_intents) .or. has_locals(spec) .or. &
+            len(chars(spec%scalar_type)) > 0 .or. spec%array_temporaries .or. &
+            spec%mode /= KERNEL_SUBROUTINE .or. spec%ordered_output_dependencies) return
+        message = "kernel emitter: batch kernels need a host Fortran target"
+        if (spec%target /= TARGET_DEFAULT .and. spec%target /= TARGET_FORTRAN_CPU) return
+        message = "kernel emitter: a threaded batch cannot be pure"
+        if (team .and. spec%pure_procedure) return
+        message = "kernel emitter: name is too long for the _columns suffix"
+        if (len(chars(spec%name)) + 8 > 63) return
+        call prepare_fortran_kernel(roots, spec, mapped_arena, mapped_roots, mapped_spec, &
+            original_names, emitted_names, changed_names, ok, message)
+        if (.not. ok) return
+        ok = .false.
+        if (mapped_spec%precision == PRECISION_REAL32 .or. &
+            mapped_spec%precision == PRECISION_MIXED) then
+            call kernel_check_names(mapped_spec, check_names)
+            if (.not. fortran_roots_representable_kind(mapped_roots, real32, &
+                check_names, mapped_spec%bindings)) then
+                message = "kernel emitter: roots are not representable in real32"
+                return
+            end if
+        end if
+        name = chars(mapped_spec%name)//"_batch"
+        inner = chars(mapped_spec%name)//"_columns"
+        call validate_batch_layout(layout, [(fg_str(chars(mapped_spec%args(k))), &
+            k = 1, size(mapped_spec%args))], [(fg_str(chars(mapped_spec%outputs(k))), &
+            k = 1, size(mapped_spec%outputs))], &
+            [character(len=64) :: "batch_n", "batch_i", name, inner], ok, message)
+        if (.not. ok) return
+        ok = .false.
+        n_varying = count(layout%arg_group /= 0)
+        do k = 1, size(mapped_spec%args) + size(mapped_spec%outputs)
+            if (k <= size(mapped_spec%args)) then
+                prefix = chars(mapped_spec%args(k))
+            else
+                prefix = chars(mapped_spec%outputs(k - size(mapped_spec%args)))
+            end if
+            if (same_fortran_name(prefix, "batch_n") .or. &
+                same_fortran_name(prefix, "batch_i") .or. column_name(prefix)) then
+                message = "kernel emitter: name is reserved by the batch loop: "//prefix
+                return
+            end if
+        end do
+
+        prefix = chars(mapped_spec%temp_prefix)
+        if (len(prefix) == 0) prefix = "t"
+        res = cse_analyse(mapped_roots, prefix, mapped_spec%cse_level, &
+            mapped_spec%remat_threshold, mapped_spec%bindings, &
+            mapped_spec%reciprocal_temporaries)
+        do k = 1, res%n
+            if (column_name(chars(res%names(k)))) then
+                message = "kernel emitter: temporary prefix collides with batch columns"
+                return
+            end if
+        end do
+        kind_alias = "dp"
+        if (mapped_spec%precision == PRECISION_REAL64) &
+            kind_alias = real64_kind_alias(mapped_spec, res)
+        if (mapped_spec%precision == PRECISION_REAL64) then
+            input_type = "real("//kind_alias//")"
+            output_type = input_type
+        else
+            input_type = "real(real32)"
+            output_type = "real(real32)"
+            if (mapped_spec%precision == PRECISION_MIXED) output_type = "real(real64)"
+        end if
+        pure_prefix = ""
+        if (mapped_spec%pure_procedure) pure_prefix = "pure "
+
+        ! The statements read each varying argument from a local scalar of its
+        ! own name and write each output to its column dummy fs_o<k>.
+        allocate (mapped_spec%output_references(size(mapped_spec%outputs)))
+        do k = 1, size(mapped_spec%outputs)
+            mapped_spec%output_references(k) = str("fs_o"//chars(str(k))//"(batch_i)")
+        end do
+        statements = chars(emit_statements(mapped_roots, mapped_spec, res, &
+            prechecked=.true., real64_alias=kind_alias))
+        deallocate (mapped_spec%output_references)
+
+        call append_banner(b, mapped_spec, original_names, emitted_names, changed_names)
+        if (len(chars(mapped_spec%module_name)) > 0) then
+            call b%append("module "//chars(mapped_spec%module_name))
+            call b%newline()
+            call b%append("    implicit none")
+            call b%newline()
+            call b%append("    private")
+            call b%newline()
+            call b%append("    public :: "//name)
+            call b%newline()
+            call b%append("contains")
+            call b%newline()
+            call b%newline()
+        end if
+
+        call header%append(pure_prefix//"subroutine "//name//"(batch_n")
+        do g = 1, size(layout%names)
+            call header%append(", "//fg_chars(layout%names(g)))
+        end do
+        do j = 1, size(mapped_spec%args)
+            if (layout%arg_group(j) == 0) call header%append(", "//chars(mapped_spec%args(j)))
+        end do
+        call header%append(")")
+        call append_wrapped(body, chars(header%to_str()))
+        call append_kind_use(body, mapped_spec%precision, kind_alias)
+        call append_special_use(body, mapped_roots, mapped_spec)
+        call body%append("    implicit none")
+        call body%newline()
+        call body%append("    integer, intent(in) :: batch_n")
+        call body%newline()
+        do g = 1, size(layout%names)
+            call header%reset()
+            if (layout%roles(g) == GROUP_INPUT) then
+                call header%append("    "//input_type//", intent(in) :: ")
+            else
+                call header%append("    "//output_type//", intent(out) :: ")
+            end if
+            call header%append(fg_chars(layout%names(g))//"(batch_n")
+            if (layout%widths(g) > 0) call header%append(", "//chars(str(layout%widths(g))))
+            call header%append(")")
+            call append_wrapped(body, chars(header%to_str()))
+        end do
+        do j = 1, size(mapped_spec%args)
+            if (layout%arg_group(j) /= 0) cycle
+            call body%append("    "//input_type//", intent(in) :: "//chars(mapped_spec%args(j)))
+            call body%newline()
+        end do
+        call body%newline()
+        ! Columns of a group are contiguous sections and pass without a copy.
+        call header%reset()
+        call header%append("    call "//inner//"(batch_n")
+        do j = 1, size(mapped_spec%args)
+            g = layout%arg_group(j)
+            if (g == 0) then
+                call header%append(", "//chars(mapped_spec%args(j)))
+            else
+                call header%append(", "//section(g, layout%arg_column(j)))
+            end if
+        end do
+        do k = 1, size(mapped_spec%outputs)
+            call header%append(", "//section(layout%output_group(k), layout%output_column(k)))
+        end do
+        call header%append(")")
+        call append_wrapped(body, chars(header%to_str()))
+        call body%newline()
+        call body%append("contains")
+        call body%newline()
+        call body%newline()
+
+        call header%reset()
+        call header%append("    "//pure_prefix//"subroutine "//inner//"(batch_n")
+        do j = 1, size(mapped_spec%args)
+            if (layout%arg_group(j) == 0) then
+                call header%append(", "//chars(mapped_spec%args(j)))
+            else
+                call header%append(", fs_a"//chars(str(j)))
+            end if
+        end do
+        do k = 1, size(mapped_spec%outputs)
+            call header%append(", fs_o"//chars(str(k)))
+        end do
+        call header%append(")")
+        call append_wrapped(body, chars(header%to_str()))
+        call body%append("        integer, intent(in) :: batch_n")
+        call body%newline()
+        allocate (varying(n_varying), loads(n_varying))
+        n_varying = 0
+        do j = 1, size(mapped_spec%args)
+            if (layout%arg_group(j) == 0) then
+                call body%append("        "//input_type//", intent(in) :: "// &
+                    chars(mapped_spec%args(j)))
+            else
+                n_varying = n_varying + 1
+                varying(n_varying) = mapped_spec%args(j)
+                loads(n_varying) = str("fs_a"//chars(str(j)))
+                call body%append("        "//input_type//", intent(in) :: fs_a"// &
+                    chars(str(j))//"(batch_n)")
+            end if
+            call body%newline()
+        end do
+        do k = 1, size(mapped_spec%outputs)
+            call body%append("        "//output_type//", intent(out) :: fs_o"// &
+                chars(str(k))//"(batch_n)")
+            call body%newline()
+        end do
+        call body%append("        integer :: batch_i")
+        call body%newline()
+        call declare_indented(input_type, varying)
+        if (res%n > 0) then
+            if (mapped_spec%precision == PRECISION_REAL64) then
+                call declare_indented(input_type, res%names(1:res%n))
+            else
+                call declare_indented("real(real32)", res%names(1:res%n))
+            end if
+        end if
+        call body%newline()
+        if (team) then
+            ! Locals are private to each thread, the columns shared.
+            call header%reset()
+            call header%append("        !$omp parallel do schedule(static) default(private) "// &
+                "shared(batch_n")
+            do j = 1, size(mapped_spec%args)
+                if (layout%arg_group(j) == 0) then
+                    call header%append(", "//chars(mapped_spec%args(j)))
+                else
+                    call header%append(", fs_a"//chars(str(j)))
+                end if
+            end do
+            do k = 1, size(mapped_spec%outputs)
+                call header%append(", fs_o"//chars(str(k)))
+            end do
+            call header%append(")")
+            call append_wrapped(body, chars(header%to_str()))
+        end if
+        call body%append("        do batch_i = 1, batch_n")
+        call body%newline()
+        do k = 1, n_varying
+            call body%append("            "//chars(varying(k))//" = "//chars(loads(k))// &
+                "(batch_i)")
+            call body%newline()
+        end do
+        call append_shifted(statements)
+        call body%append("        end do")
+        call body%newline()
+        if (team) then
+            call body%append("        !$omp end parallel do")
+            call body%newline()
+        end if
+        call body%append("    end subroutine "//inner)
+        call body%newline()
+        call body%append("end subroutine "//name)
+        call body%newline()
+
+        if (len(chars(mapped_spec%module_name)) > 0) then
+            call append_indented(b, chars(body%to_str()))
+            call b%newline()
+            call b%append("end module "//chars(mapped_spec%module_name))
+            call b%newline()
+        else
+            call b%append(chars(body%to_str()))
+        end if
+        s = b%to_str()
+        ok = .true.
+        message = ""
+
+    contains
+
+        pure logical function column_name(text)
+            character(*), intent(in) :: text
+            column_name = .false.
+            if (len(text) < 5) return
+            if (text(1:4) /= "fs_a" .and. text(1:4) /= "fs_o" .and. &
+                text(1:4) /= "FS_A" .and. text(1:4) /= "FS_O") return
+            column_name = verify(text(5:), "0123456789") == 0
+        end function column_name
+
+        function section(group, column) result(text)
+            integer, intent(in) :: group, column
+            character(:), allocatable :: text
+            if (layout%widths(group) == 0) then
+                text = fg_chars(layout%names(group))
+            else
+                text = fg_chars(layout%names(group))//"(:, "//chars(str(column))//")"
+            end if
+        end function section
+
+        subroutine declare_indented(scalar_type, names)
+            character(*), intent(in) :: scalar_type
+            type(str_t), intent(in) :: names(:)
+            type(strbuf_t) :: inner_buffer
+            integer :: first
+
+            ! At most 256 names per declaration: Fortran 2018 allows 255
+            ! continuation lines.
+            do first = 1, size(names), 256
+                call inner_buffer%reset()
+                call declare(inner_buffer, scalar_type, "", &
+                    names(first:min(first + 255, size(names))))
+                call append_shifted(chars(inner_buffer%to_str()), "    ")
+            end do
+        end subroutine declare_indented
+
+        subroutine append_shifted(text, indent)
+            character(*), intent(in) :: text
+            character(*), intent(in), optional :: indent
+            character(:), allocatable :: pad
+            integer :: first, k
+
+            pad = "        "
+            if (present(indent)) pad = indent
+            first = 1
+            do k = 1, len(text)
+                if (text(k:k) /= new_line("a")) cycle
+                if (k > first) call body%append(pad//text(first:k - 1))
+                call body%newline()
+                first = k + 1
+            end do
+            if (first <= len(text)) then
+                call body%append(pad//text(first:))
+                call body%newline()
+            end if
+        end subroutine append_shifted
+    end function emit_kernel_batch
+
+    subroutine append_kind_use(b, precision, kind_alias)
+        type(strbuf_t), intent(inout) :: b
+        integer, intent(in) :: precision
+        character(*), intent(in) :: kind_alias
+
+        if (precision == PRECISION_REAL32) then
+            call b%append("    use, intrinsic :: iso_fortran_env, only: real32")
+        else if (precision == PRECISION_MIXED) then
+            call b%append("    use, intrinsic :: iso_fortran_env, only: real32, real64")
+        else
+            call b%append("    use, intrinsic :: iso_fortran_env, only: "// &
+                kind_alias//" => real64")
+        end if
+        call b%newline()
+    end subroutine append_kind_use
 
     function symbol_matches_argument(symbol_name, argument_name) result(matches)
         character(*), intent(in) :: symbol_name, argument_name
