@@ -1,6 +1,6 @@
 #!/bin/sh
-# Strong scaling of the generated batch drivers (M2): deterministic scalar-leaf
-# variant and SIMD variant. Usage: run_kernel_batch_scaling.sh BUILD_DIR WORK_DIR [threads...]
+# Strong scaling of the generated threaded batch kernel.
+# Usage: run_kernel_batch_scaling.sh BUILD_DIR WORK_DIR [threads...]
 # WORK_DIR receives the generated sources; on a cluster node copy the two
 # kbench_*.f90 files and run only the compile/run lines below.
 set -eu
