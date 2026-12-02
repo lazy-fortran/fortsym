@@ -61,6 +61,8 @@ jobs:
             echo "TMPDIR=$RUNNER_TEMP/tmp"
           } >> "$GITHUB_ENV"
       - name: fo cache
+        # .github/ci/check builds with CMake and never calls fo.
+        if: hashFiles('.github/ci/check') == ''
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.FO_TOOLS }}
@@ -85,6 +87,7 @@ jobs:
           path: ${{ env.TMPDIR }}/fort*
           key: deps-${{ hashFiles('.github/ci/**', 'pyproject.toml') }}
       - name: fo
+        if: hashFiles('.github/ci/check') == ''
         run: |
           # fo at main, built once per commit with fpm's release binary of the
           # pinned checksum.
