@@ -37,7 +37,9 @@ module fortsym_kernel_emit
         fg_emit_cuda_device_ir => emit_cuda_device_ir, &
         fg_emit_metal_device_ir => emit_metal_device_ir, &
         fg_emit_cuda_batch_ir => emit_cuda_batch_ir, &
-        fg_emit_python_kernel_ir => emit_python_kernel_ir
+        fg_emit_python_kernel_ir => emit_python_kernel_ir, &
+        fg_emit_fortran_batch_ir => emit_fortran_batch_ir
+    use fortgen_batch_layout, only: GROUP_INPUT, GROUP_OUTPUT
     use fortgen_tensor_emit, only: fg_tensor_spec_t => tensor_kernel_spec_t, &
         fg_tensor_fortran => emit_tensor_fortran, fg_tensor_cuda => emit_tensor_cuda
     use fortgen_layout, only: wrap_fortran_source
@@ -142,24 +144,8 @@ module fortsym_kernel_emit
         !> are uniform across the batch. They are scalars in the driver and
         !> appear in the leaf's `uniform(...)` clause.
         type(str_t), allocatable :: uniform(:)
-        !> Batch driver only: keep the leaf private to the generated module
-        !> so the compiler inlines it into the loop. Otherwise it is public.
-        logical :: batch_inline = .false.
-        !> Batch driver only: smallest batch size run on a thread team.
-        integer :: batch_parallel_min = 2048
-        !> Batch driver only. When true, the leaf is called as a
-        !> scalar procedure through a volatile callback in a `parallel do` loop,
-        !> so every element is bitwise the scalar leaf for any thread count
-        !> and the vectoriser cannot substitute libmvec for libm. When false,
-        !> the leaf carries `declare simd` and the loop is `parallel do simd`;
-        !> kernels using only + - * / are still bitwise equal under
-        !> -ffp-contract=off, transcendental ones agree to libmvec accuracy
-        !> (a few ulp). SIMD is the default because it is up to ~6x faster;
-        !> set .true. only when bitwise thread invariance is required.
-        logical :: batch_deterministic = .false.
-        !> Batch driver only. When false, the driver opens no thread team: the
-        !> loop is `!$omp simd` (or a plain loop in deterministic mode). Use it
-        !> when the consumer calls the driver from inside its own parallel
+        !> Batch driver only. When false, the driver opens no thread team. Use
+        !> it when the consumer calls the driver from inside its own parallel
         !> region, where a nested one-thread team costs more than the kernel.
         logical :: batch_threaded = .true.
         type(str_t) :: generator
@@ -809,35 +795,33 @@ contains
         if (last > 0) continues = line(last:last) == "&"
     end function statement_continues
 
-    !> Emit a Fortran module `<name>_batch_mod` holding the `declare simd`
-    !> leaf `<name>` and the host driver `<name>_batch(n, args..., outputs...)`.
-    !> Varying arguments and outputs are explicit-shape rank-one arrays of
-    !> extent n; names in `spec%uniform` are scalars. The loop is
-    !> `parallel do simd schedule(static)`, and every element is computed by
-    !> the leaf alone, so results do not depend on thread count or lane
-    !> width. They equal the scalar leaf bit for bit when the compiler does
-    !> not contract multiply-add differently in the two paths (compile with
-    !> -ffp-contract=off for the deterministic mode).
+    !> Emit a Fortran module `<name>_batch_mod` with the batch kernel
+    !> `<name>_batch(batch_n, varying args..., outputs..., uniforms...)` from
+    !> FortGen's batch emitter. Varying arguments and outputs are rank-one
+    !> arrays of extent batch_n; names in `spec%uniform` are scalars and come
+    !> last. The loop over the points evaluates the kernel body in place, so
+    !> no call is left in it for the compiler to inline.
     function emit_fortran_batch_ir(ir, spec, ok, message) result(source)
         type(kernel_ir_t), intent(in) :: ir
         type(kernel_emit_spec_t), intent(in) :: spec
         logical, intent(out) :: ok
         character(:), allocatable, intent(out) :: message
         type(str_t) :: source
-        type(kernel_emit_spec_t) :: leaf_spec
+        type(fg_kernel_ir_t) :: fg_ir
+        type(fg_kernel_emit_spec_t) :: fg_spec
+        type(fg_str_t) :: fg_source
         type(strbuf_t) :: b
-        character(:), allocatable :: name, leaf, in_kind, out_kind
-        integer :: k
-        logical :: uniform_arg, need32, need64
+        character(:), allocatable :: name, text
+        integer :: k, g, n_varying, first, last
 
         source = str("")
         ok = .false.
         message = ""
-        name = chars(spec%name)
         if (.not. allocated(spec%args) .or. .not. allocated(spec%outputs)) then
             message = "kernel emitter: argument or output names are not allocated"
             return
         end if
+        name = chars(spec%name)
         if (len(name) + 10 > 63) then
             message = "kernel emitter: kernel name is too long for the batch module"
             return
@@ -847,199 +831,80 @@ contains
             message = "kernel emitter: batch driver needs a host Fortran target"
             return
         end if
-        if (spec%batch_parallel_min < 0) then
-            message = "kernel emitter: batch parallel threshold is negative"
-            return
-        end if
-        do k = 1, size(spec%args)
-            if (same_fortran_name(chars(spec%args(k)), "batch_n") .or. &
-                same_fortran_name(chars(spec%args(k)), "batch_i")) then
-                message = "kernel emitter: argument name is reserved by batch driver"
-                return
-            end if
-        end do
-        do k = 1, size(spec%outputs)
-            if (same_fortran_name(chars(spec%outputs(k)), "batch_n") .or. &
-                same_fortran_name(chars(spec%outputs(k)), "batch_i")) then
-                message = "kernel emitter: output name is reserved by the batch driver"
-                return
-            end if
-        end do
-
-        if (spec%batch_deterministic) then
-            if (callback_name_reserved(name)) then
-                message = "kernel emitter: name is reserved by "// &
-                        "deterministic batch driver"
-                return
-            end if
-            do k = 1, size(spec%args)
-                if (callback_name_reserved(chars(spec%args(k)))) then
-                    message = "kernel emitter: argument is reserved by "// &
-                        "deterministic batch driver"
-                    return
-                end if
-            end do
-            do k = 1, size(spec%outputs)
-                if (callback_name_reserved(chars(spec%outputs(k)))) then
-                    message = "kernel emitter: output is reserved by "// &
-                        "deterministic batch driver"
+        if (allocated(spec%uniform)) then
+            do k = 1, size(spec%uniform)
+                if (.not. any([(same_fortran_name(chars(spec%uniform(k)), &
+                    chars(spec%args(g))), g = 1, size(spec%args))])) then
+                    message = "kernel emitter: uniform name is not an argument: "// &
+                        chars(spec%uniform(k))
                     return
                 end if
             end do
         end if
-
-        leaf_spec = spec
-        ! A private leaf is inlined into the SIMD loop; it needs no separate
-        ! vector-call ABI. Flang 22 cannot lower DECLARE SIMD.
-        if (spec%batch_deterministic .or. spec%batch_inline) then
-            leaf_spec%target = TARGET_FORTRAN_CPU
-        else
-            leaf_spec%target = TARGET_FORTRAN_OPENMP_SIMD
-        end if
-        leaf = chars(emit_fortran_kernel_ir(ir, leaf_spec, ok, message))
+        call to_fortgen_kernel_ir(ir, fg_ir, ok, message)
+        if (.not. ok) return
+        call map_fortgen_spec(spec, fg_spec, ok, message)
         if (.not. ok) return
         ok = .false.
+        fg_spec%target = TARGET_FORTRAN_CPU
+        fg_spec%batch_threaded = spec%batch_threaded
+        n_varying = 0
+        do k = 1, size(spec%args)
+            if (.not. is_uniform_name(spec, chars(spec%args(k)))) n_varying = n_varying + 1
+        end do
+        ! One rank-one group per varying argument and per output, named as it.
+        allocate (fg_spec%layout%names(n_varying + size(spec%outputs)))
+        allocate (fg_spec%layout%roles(size(fg_spec%layout%names)), &
+            fg_spec%layout%widths(size(fg_spec%layout%names)))
+        allocate (fg_spec%layout%arg_group(size(spec%args)), &
+            fg_spec%layout%arg_column(size(spec%args)), &
+            fg_spec%layout%output_group(size(spec%outputs)), &
+            fg_spec%layout%output_column(size(spec%outputs)))
+        fg_spec%layout%widths = 0
+        fg_spec%layout%arg_group = 0
+        fg_spec%layout%arg_column = 1
+        fg_spec%layout%output_column = 1
+        g = 0
+        do k = 1, size(spec%args)
+            if (is_uniform_name(spec, chars(spec%args(k)))) cycle
+            g = g + 1
+            fg_spec%layout%names(g) = fg_str(chars(spec%args(k)))
+            fg_spec%layout%roles(g) = GROUP_INPUT
+            fg_spec%layout%arg_group(k) = g
+        end do
+        do k = 1, size(spec%outputs)
+            g = g + 1
+            fg_spec%layout%names(g) = fg_str(chars(spec%outputs(k)))
+            fg_spec%layout%roles(g) = GROUP_OUTPUT
+            fg_spec%layout%output_group(k) = g
+        end do
+        fg_source = fg_emit_fortran_batch_ir(fg_ir, fg_spec, ok, message)
+        if (.not. ok) return
 
-        need32 = spec%precision /= PRECISION_REAL64
-        need64 = spec%precision /= PRECISION_REAL32
-        if (spec%precision == PRECISION_REAL64) then
-            in_kind = "real(real64)"
-            out_kind = "real(real64)"
-        else if (spec%precision == PRECISION_REAL32) then
-            in_kind = "real(real32)"
-            out_kind = "real(real32)"
-        else
-            in_kind = "real(real32)"
-            out_kind = "real(real64)"
-        end if
-
-        call b%append("! Generated by fortsym. Do not edit.")
-        call b%newline()
-        call b%append("module " // name // "_batch_mod")
-        call b%newline()
-        if (need32 .and. need64) then
-            call b%append("    use, intrinsic :: iso_fortran_env, only: real32, real64")
-        else if (need32) then
-            call b%append("    use, intrinsic :: iso_fortran_env, only: real32")
-        else
-            call b%append("    use, intrinsic :: iso_fortran_env, only: real64")
-        end if
+        text = fg_chars(fg_source)
+        call b%append("module "//name//"_batch_mod")
         call b%newline()
         call b%append("    implicit none")
         call b%newline()
         call b%append("    private")
         call b%newline()
-        call b%append("    public :: " // name // "_batch")
+        call b%append("    public :: "//name//"_batch")
         call b%newline()
-        if (.not. spec%batch_inline) then
-            call b%append("    public :: " // name)
-            call b%newline()
-        end if
         call b%append("contains")
         call b%newline()
         call b%newline()
-        call b%append(leaf)
-        call b%newline()
-        call b%append("    subroutine " // name // "_batch(batch_n")
-        do k = 1, size(spec%args)
-            call b%append(", " // chars(spec%args(k)))
+        first = 1
+        do while (first <= len(text))
+            last = index(text(first:), new_line("a"))
+            if (last == 0) last = len(text) - first + 2
+            if (last > 1) call b%append("    "//text(first:first + last - 2))
+            call b%newline()
+            first = first + last
         end do
-        do k = 1, size(spec%outputs)
-            call b%append(", " // chars(spec%outputs(k)))
-        end do
-        call b%append(")")
-        call b%newline()
-        call b%append("        integer, intent(in) :: batch_n")
-        call b%newline()
-        do k = 1, size(spec%args)
-            uniform_arg = is_uniform_name(spec, chars(spec%args(k)))
-            call b%append("        " // in_kind // ", intent(in) :: " // &
-                chars(spec%args(k)))
-            if (.not. uniform_arg) call b%append("(batch_n)")
-            call b%newline()
-        end do
-        do k = 1, size(spec%outputs)
-            call b%append("        " // out_kind // ", intent(out) :: " // &
-                chars(spec%outputs(k)) // "(batch_n)")
-            call b%newline()
-        end do
-        call b%append("        integer :: batch_i")
-        call b%newline()
-        if (spec%batch_deterministic) then
-            ! VOLATILE on the callback record keeps the indirect call visible
-            ! in each iteration. A direct call can inline and use vector libm;
-            ! GCC 12 rejects the newer GCC noinline attribute.
-            call b%append("        type :: fs_batch_callback_t")
-            call b%newline()
-            call b%append("            procedure("//name// &
-                "), pointer, nopass :: invoke")
-            call b%newline()
-            call b%append("        end type fs_batch_callback_t")
-            call b%newline()
-            call b%append( &
-                "        type(fs_batch_callback_t), volatile :: fs_batch_callback")
-            call b%newline()
-            call b%append("        fs_batch_callback%invoke => "//name)
-            call b%newline()
-        end if
-        call b%newline()
-        if (spec%batch_threaded) then
-            if (spec%batch_deterministic) then
-                call b%append("        !$omp parallel do schedule(static) &")
-            else
-                call b%append("        !$omp parallel do simd schedule(static) &")
-            end if
-            call b%newline()
-            call b%append("        !$omp& if(parallel: batch_n >= " // &
-                chars(str(spec%batch_parallel_min)) // ")")
-            call b%newline()
-        else if (.not. spec%batch_deterministic) then
-            call b%append("        !$omp simd")
-            call b%newline()
-        end if
-        call b%append("        do batch_i = 1, batch_n")
-        call b%newline()
-        if (spec%batch_deterministic) then
-            call b%append("            call fs_batch_callback%invoke(")
-        else
-            call b%append("            call " // name // "(")
-        end if
-        do k = 1, size(spec%args)
-            if (k > 1) call b%append(", ")
-            call b%append(chars(spec%args(k)))
-            if (.not. is_uniform_name(spec, chars(spec%args(k)))) &
-                call b%append("(batch_i)")
-        end do
-        do k = 1, size(spec%outputs)
-            if (size(spec%args) > 0 .or. k > 1) call b%append(", ")
-            call b%append(chars(spec%outputs(k)) // "(batch_i)")
-        end do
-        call b%append(")")
-        call b%newline()
-        call b%append("        end do")
-        call b%newline()
-        if (spec%batch_threaded) then
-            if (spec%batch_deterministic) then
-                call b%append("        !$omp end parallel do")
-            else
-                call b%append("        !$omp end parallel do simd")
-            end if
-            call b%newline()
-        end if
-        call b%append("    end subroutine " // name // "_batch")
-        call b%newline()
-        call b%newline()
-        call b%append("end module " // name // "_batch_mod")
+        call b%append("end module "//name//"_batch_mod")
         call b%newline()
         source = str(wrap_fortran_source(chars(b%to_str())))
-        ok = .true.
     end function emit_fortran_batch_ir
-
-    logical function callback_name_reserved(name) result(reserved)
-        character(*), intent(in) :: name
-        reserved = same_fortran_name(name, "fs_batch_callback") .or. &
-            same_fortran_name(name, "fs_batch_callback_t")
-    end function callback_name_reserved
 
     logical function is_uniform_name(spec, arg) result(found)
         type(kernel_emit_spec_t), intent(in) :: spec
