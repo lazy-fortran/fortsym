@@ -31,7 +31,7 @@ module fortsym_products
 
 contains
 
-    !> Full Jacobian J(i,j) = d f_i / d v_j.
+    !> Full Jacobian \(J_{ij} = \partial f_i / \partial v_j\).
     !>
     !> Provided for the cases that really consume a matrix -- assembling a
     !> sparse operator, or reusing a factorization across many right-hand sides.
@@ -49,7 +49,7 @@ contains
         end do
     end function jacobian_matrix
 
-    !> Jacobian-vector product, (J*w)_i = sum_j (d f_i / d v_j) w_j.
+    !> Jacobian-vector product \((J w)_i = \sum_j (\partial f_i / \partial v_j) w_j\).
     !>
     !> The sum is accumulated as the derivatives are taken, so the Jacobian is
     !> never materialised. This is the forward-mode product: cheap when there
@@ -81,7 +81,7 @@ contains
         end do
     end function jvp
 
-    !> Vector-Jacobian product, (J^T*u)_j = sum_i u_i (d f_i / d v_j).
+    !> Vector-Jacobian product \((J^T u)_j = \sum_i u_i \, \partial f_i / \partial v_j\).
     !>
     !> The reverse-mode product: cheap when there are many inputs and few
     !> outputs, which is the shape of every gradient of a scalar objective.
@@ -525,7 +525,7 @@ contains
         end do
     end function gradient
 
-    !> Directional derivative of a scalar: grad(f) . w.
+    !> Directional derivative \(\nabla f \cdot w\) of a scalar.
     function directional_derivative(f, v, w) result(d)
         type(expr_t), intent(in) :: f, v(:), w(:)
         type(expr_t)             :: d
@@ -537,7 +537,8 @@ contains
         end do
     end function directional_derivative
 
-    !> Hessian-vector product for a scalar f, (H*w)_j = sum_k (d2 f / dv_j dv_k) w_k.
+    !> Hessian-vector product of a scalar \(f\),
+    !> \((H w)_j = \sum_k (\partial^2 f / \partial v_j \partial v_k) w_k\).
     !>
     !> Computed as d/dv_j of the directional derivative, which is the
     !> forward-over-reverse composition: one contraction, then one

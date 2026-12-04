@@ -1,0 +1,33 @@
+---
+title: Code generation
+---
+
+`emit_kernel(roots, spec)` turns expressions into a Fortran subroutine. The
+roots share one common-subexpression elimination, so a value and its
+derivatives reuse intermediate results.
+
+| `kernel_spec_t` component | Meaning |
+| --- | --- |
+| `name` | subroutine name |
+| `args` | input argument names, in order |
+| `outputs` | one output name per root |
+| `temp_prefix` | prefix of the temporaries |
+| `generator` | program named in the header, to regenerate the file |
+
+```fortran
+{!example/doc_codegen.f90!}
+```
+
+Generated source:
+
+```fortran
+{!build/doc-media/doc_codegen.txt!}
+```
+
+The generated file needs neither fortsym nor a computer algebra system to
+compile. Commit it in the consuming project together with its generator, so
+that CI can regenerate it and compare.
+
+Other targets go through `kernel_emit_spec_t` in `fortsym_kernel_emit`: CUDA,
+OpenMP target and OpenACC offload, batch drivers, and
+[precision variants](precision.html).
