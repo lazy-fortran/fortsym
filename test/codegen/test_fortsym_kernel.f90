@@ -78,6 +78,8 @@ program test_fortsym_kernel
     call test_line_wrapping()
     call test_long_interface_wrapping()
     call test_snippet_mode()
+    call test_temporary_names_avoid_arguments()
+    call test_fast_form_is_default()
     call test_generated_kernel_compiles_and_agrees()
     call test_applied_function_bindings()
     call test_bound_function_arguments_omitted()
@@ -400,7 +402,6 @@ contains
 
         sp%name = str(name)
         sp%mode = KERNEL_SUBROUTINE
-        sp%temp_prefix = str("t")
         sp%generator = str("gen_test")
         allocate (sp%args(size(args)), sp%outputs(size(outs)))
         do k = 1, size(args)
@@ -481,7 +482,7 @@ contains
 
         spec = spec_for("cse_full", XY_ARGS, R_OUT)
         full_code = chars(emit_kernel(roots, spec))
-        call ok("full CSE remains the default", index(full_code, "real(dp) :: t1") > 0)
+        call ok("full CSE remains the default", index(full_code, "real(dp) :: sin_x_y") > 0)
 
         spec%name = str("cse_thresholded")
         spec%cse_level = CSE_THRESHOLDED
@@ -631,8 +632,9 @@ contains
             spec_for("exact_k", X_ARGS, R_OUT)))
         call ok("projected exact count has no division", &
             counts%divisions == 0 .and. counts%total == 0)
+        ! (2**64 + 1)/2**64 rounds to 1 in binary64.
         call ok("projected exact code is one literal", &
-            index(code, "1.0000000000000000E+000_dp") > 0)
+            index(code, "r = 1"//new_line("a")) > 0)
     end subroutine test_projected_exact_operation_count
 
     subroutine test_unrepresentable_exact_is_refused()
@@ -714,7 +716,7 @@ contains
         ! Every temporary must be declared. KiLCA's generated kernels used
         ! implicit real(dp) (s-t) instead, which types anything beginning with s
         ! or t and turns a misspelling into a silent zero.
-        call ok("declares temporaries", index(code, "real(dp) :: t1") > 0)
+        call ok("declares temporaries", index(code, "real(dp) :: sin_x_y") > 0)
         call ok("no implicit typing", index(code, "implicit real") == 0)
         call ok("has implicit none", index(code, "implicit none") > 0)
         call ok("declares inputs", index(code, "intent(in) :: x, y") > 0)
@@ -819,8 +821,8 @@ contains
         spec%temp_prefix = str("")
         code = chars(emit_kernel(roots, spec))
 
-        call ok("empty temporary prefix defaults to a Fortran identifier", &
-            index(code, "real(dp) :: t1") > 0)
+        call ok("empty temporary prefix names the temporary after its value", &
+            index(code, "real(dp) :: exp_x_y") > 0)
     end subroutine test_default_temporary_prefix
 
     subroutine test_simplified_negative_product_emission()
@@ -1637,15 +1639,14 @@ contains
             "sin(exp(x + y))*sin(exp(x + y)) + exp(x + y) + sin(exp(x + y))")
         code = chars(emit_kernel(roots, spec_for("k", XY_ARGS, R_OUT)))
 
-        def1 = index(code, "    t1 = ")
-        def2 = index(code, "    t2 = ")
+        def1 = index(code, "    exp_x_p_y = ")
+        def2 = index(code, "    sin_exp_x_p_y = ")
         call ok("two temporaries generated", def1 > 0 .and. def2 > 0)
 
         if (def1 > 0 .and. def2 > 0) then
-            ! t2's definition must come after t1's, and if t2 mentions t1 that
-            ! reference must be to an already-assigned value.
+            ! sin(exp(x + y)) must be defined after exp(x + y), which it reads.
             call ok("temporaries defined in order", def1 < def2)
-            use_in_2 = index(code(def2:), "t1")
+            use_in_2 = index(code(def2:), "= sin(exp_x_p_y)")
             if (use_in_2 > 0) then
                 call ok("dependency defined before use", def1 < def2)
             end if
@@ -1833,7 +1834,56 @@ contains
         call ok("snippet assigns the output", index(code, "r = ") > 0)
         call ok("snippet still records its generator", &
             index(code, "gen_test") > 0)
+
+        ! The host may type temporaries by their first letter, as KiLCA's
+        ! implicit real(dp) (s-t) does, so snippet temporaries start with t_.
+        roots(1) = parsed(a, "sin(x*y) + sin(x*y)**2")
+        code = chars(emit_kernel(roots, sp))
+        call ok("snippet temporary starts with t_", &
+            index(code, "t_sin_x_y = sin(x*y)") > 0)
     end subroutine test_snippet_mode
+
+    !> The default kernel computes b**(-3/2) with one square root and no
+    !> pow, multiplies by 0.1 instead of dividing by 10, and computes
+    !> sqrt(2/pi) once into a named constant; `exact` keeps the quotients.
+    subroutine test_fast_form_is_default()
+        type(arena_t), target :: a
+        type(expr_t) :: roots(1)
+        type(kernel_spec_t) :: sp
+        character(:), allocatable :: code
+
+        call a%init()
+        roots(1) = parsed(a, "x*(x**2 + y**2)**(-3/2) + sqrt(2/pi)*y + x/10")
+        sp = spec_for("k", XY_ARGS, R_OUT)
+        code = chars(emit_kernel(roots, sp))
+        call ok("fast form has one square root", count_substring(code, "sqrt(") == 1)
+        call ok("fast form has no rational power", index(code, "**(-") == 0 .and. &
+            index(code, "1.5") == 0)
+        call ok("fast form multiplies by 0.1", index(code, "0.1_dp") > 0 .and. &
+            index(code, "/10") == 0)
+        call ok("fast form names sqrt(2/pi)", &
+            index(code, "sqrt_two_inv_pi = 0.7978845608028654_dp") > 0)
+        sp%exact = .true.
+        code = chars(emit_kernel(roots, sp))
+        call ok("exact form keeps the rational power", &
+            index(code, "(-3.0_dp/2.0_dp)") > 0)
+    end subroutine test_fast_form_is_default
+
+    !> A temporary is named after its value, and an argument that already
+    !> has that name keeps it.
+    subroutine test_temporary_names_avoid_arguments()
+        type(arena_t), target :: a
+        type(expr_t) :: roots(1)
+        character(:), allocatable :: code
+
+        call a%init()
+        roots(1) = parsed(a, "sin(x*y) + sin(x*y)**2 + sin_x_y")
+        code = chars(emit_kernel(roots, spec_for("k", &
+            [character(7) :: "x", "y", "sin_x_y"], R_OUT)))
+        call ok("temporary named after its value avoids the argument", &
+            index(code, "sin_x_y_2 = sin(x*y)") > 0)
+        call ok("argument keeps its name", index(code, "intent(in) :: x, y, sin_x_y") > 0)
+    end subroutine test_temporary_names_avoid_arguments
 
     !> The real check: compile the generated kernel and compare it numerically
     !> against a hand-written evaluation of the same formula.

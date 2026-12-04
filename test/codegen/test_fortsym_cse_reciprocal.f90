@@ -4,9 +4,9 @@ program test_fortsym_cse_reciprocal
     ! the reciprocal itself, so the base must be named when the reciprocal is
     ! shared; otherwise the denominator is recomputed at every use.
     !
-    ! With reciprocal_temporaries, 1/x is named once and every reciprocal
-    ! power of x becomes a product. The compiled kernel is checked against
-    ! the quotient written directly in Fortran.
+    ! By default 1/x is named once and every reciprocal power of x becomes a
+    ! product; with `exact` every use divides. The compiled kernel is checked
+    ! against the quotient written directly in Fortran.
     use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortsym_arena, only: arena_t
     use fortsym_expr, only: expr_t, sym, operator(+), operator(-), &
@@ -31,7 +31,7 @@ program test_fortsym_cse_reciprocal
     spec%outputs(1) = str('a')
     spec%outputs(2) = str('b')
     source = chars(emit_kernel(roots, spec))
-    if (occurrences(source, "x*y") /= 1) then
+    if (divisions(source) /= 1) then
         print '(a)', source
         error stop 'shared denominator was not named once'
     end if
@@ -46,12 +46,13 @@ program test_fortsym_cse_reciprocal
     spec%args(2) = str('y')
     spec%args(3) = str('z')
     spec%outputs(1) = str('r')
+    spec%exact = .true.
     source = chars(emit_kernel(shared, spec))
     if (divisions(source) /= 3) then
         print '(a)', source
-        error stop 'default output no longer divides at every use'
+        error stop 'exact output no longer divides at every use'
     end if
-    spec%reciprocal_temporaries = .true.
+    spec%exact = .false.
     source = chars(emit_kernel(shared, spec))
     if (divisions(source) /= 1) then
         print '(a)', source

@@ -12,7 +12,6 @@ program doc_codegen
 
     spec%name = str("f_and_gradient")
     spec%mode = KERNEL_SUBROUTINE
-    spec%temp_prefix = str("t")
     spec%generator = str("doc_codegen")
     spec%args = [str("x"), str("y")]
     spec%outputs = [str("f"), str("fx"), str("fy")]

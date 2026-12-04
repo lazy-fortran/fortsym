@@ -7,7 +7,7 @@ program test_fortsym_chain
     use fortsym_string, only: str, str_t, chars
     use fortsym_arena, only: arena_t, NK_INT, NK_POW, NK_ADD, NK_SYM
     use fortsym_expr, only: expr_t, sym, num, func, operator(+), operator(-), &
-        operator(*), operator(/), operator(**), sin, cos
+        operator(*), operator(/), operator(**), sin, cos, is_valid
     use fortsym_diff, only: diff, partial_derivative
     use fortsym_eval, only: binding_t, eval_expr
     use fortsym_chain, only: chain_t, fold_numbers
@@ -183,6 +183,10 @@ contains
         folded = fold_numbers(1/(x/r))
         counts = count_operations([folded])
         call check("reciprocal of a quotient is one quotient", counts%divisions == 1)
+        ! x divides into the first sum, which consumes it before the second
+        ! sum is visited.
+        folded = fold_numbers((1/x + 1)*(1/x + 2)*x)
+        call check("a factor absorbed by one of two sums folds", is_valid(folded))
     end subroutine test_folding_keeps_differences
 
     !> The Hessian of H = v**2/2 + mu*B with v = (p - A)/h through the chain
@@ -257,7 +261,6 @@ contains
         spec%locals = [(c%names(needed(k))%name(), k=1, size(needed))]
         spec%output_references = [spec%locals, str("s%v"), str("s%dv"), &
             str("s%dE"), str("s%d2E")]
-        spec%temp_prefix = str("t")
         source = emit_kernel([c%defs(needed), roots], spec, good, message=message)
         call check("kernel with locals emits", good)
         if (.not. good) print *, message

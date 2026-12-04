@@ -109,7 +109,6 @@ program example_workflow
 
     spec%name = str("example_kernel")
     spec%mode = KERNEL_SUBROUTINE
-    spec%temp_prefix = str("t")
     spec%generator = str("example_workflow")
     allocate (spec%args(2), spec%outputs(3))
     spec%args(1) = str("x"); spec%args(2) = str("y")
