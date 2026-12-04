@@ -42,7 +42,7 @@ contains
         type(str_t), allocatable :: params(:)
         logical :: good
         character(:), allocatable :: message, header
-        integer :: unit, ios, stat, j, nl
+        integer :: unit, ios, stat, j
 
         call arena%init()
         x = sym(arena, "x")
@@ -74,9 +74,9 @@ contains
         call ok("taylor step calls ts_exp", &
             index(chars(source), "call ts_exp") > 0)
 
-        nl = index(chars(source), achar(10))
+        ! The signature may continue over several lines.
         header = chars(source)
-        header = header(1:nl - 1)
+        header = header(1:index(header, ")"))
         call extract_params(header, params)
         params = params(2:size(params))
 
@@ -175,6 +175,9 @@ contains
         lp = index(header, "(")
         rp = index(header, ")")
         inner = header(lp + 1:rp - 1)
+        do p = 1, len(inner)
+            if (inner(p:p) == "&" .or. inner(p:p) == achar(10)) inner(p:p) = " "
+        end do
         allocate (names(0))
         start = 1
         do

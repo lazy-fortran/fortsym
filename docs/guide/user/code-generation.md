@@ -11,7 +11,7 @@ derivatives reuse intermediate results.
 | `name` | subroutine name |
 | `args` | input argument names, in order |
 | `outputs` | one output name per root |
-| `temp_prefix` | prefix of the temporaries |
+| `temp_prefix` | optional prefix of the temporaries, which are named after their expressions (`x_y`, `sin_x_y`) |
 | `generator` | program named in the header, to regenerate the file |
 
 ```fortran

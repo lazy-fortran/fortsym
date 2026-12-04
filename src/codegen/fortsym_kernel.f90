@@ -15,7 +15,7 @@ module fortsym_kernel
     use fortsym_string, only: str_t, strbuf_t, str, chars, compare_str, &
         operator(==)
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_ADD, NK_MUL, NK_POW, &
-        NK_FUNC, NK_SYM, NK_REAL, NK_BIG_INT, NK_BIG_RAT, NK_BIG_REAL
+        NK_FUNC, NK_SYM, NK_REAL, NK_BIG_INT, NK_BIG_RAT, NK_BIG_REAL, NK_CONST
     use fortsym_expr, only: expr_t, operator(**)
     use fortsym_dialect, only: dialect_t, dialect, DIA_FORTRAN, fn_spelling, &
         fortran_function_uses_special
@@ -34,7 +34,10 @@ module fortsym_kernel
         TARGET_SIMD_VALUE => TARGET_FORTRAN_OPENMP_SIMD, &
         TARGET_METAL_VALUE => TARGET_METAL, &
         target_directives, target_is_valid, target_name
-    use fortgen_string, only: fg_str => str, fg_chars => chars
+    use fortgen_string, only: fg_str => str, fg_chars => chars, fg_str_t => str_t
+    use fortgen_mnemonic, only: name_pool_t, mnemonic_reserved_words, mnemonic_token, &
+        mnemonic_number, mnemonic_product, mnemonic_sum, mnemonic_power, mnemonic_call, &
+        mnemonic_binary
     use fortgen_batch_layout, only: batch_layout_t, GROUP_INPUT, validate_batch_layout
     use fortsym_precision, only: PRECISION_REAL64, PRECISION_REAL32, &
         PRECISION_MIXED, precision_is_valid, precision_name
@@ -126,7 +129,9 @@ module fortsym_kernel
         !> partial derivatives, taken from the current context (bind in
         !> fortsym_jet). Unbound heads are refused.
         type(kernel_binding_t), allocatable, private :: bindings(:)
-        !> Prefix for generated temporaries.
+        !> Optional prefix for the temporaries, which are named after the
+        !> expressions they hold (x_y, sin_x_y). With array_temporaries it
+        !> names the array, "t" when empty.
         type(str_t)              :: temp_prefix
         !> Module supplying the special functions that Fortran lacks (Bessel
         !> I and K, the complete elliptic integrals and their log pieces).
@@ -601,6 +606,162 @@ contains
             res%root_end(k) = res%n
         end do
     end function cse_analyse
+
+    !> Name every temporary after the expression it holds (fortgen_mnemonic):
+    !> x*y is x_y, sin(x*y) is sin_x_y. Names avoid the arguments, outputs,
+    !> locals, kernel and module names, the bound replacements, `extra` and
+    !> the reserved words of Fortran, C and Python. temp_prefix goes in front.
+    !> A snippet's host may type its temporaries implicitly by their first
+    !> letter, as `implicit real(dp) (s-t)` does, so a snippet's names start
+    !> with `t_` unless temp_prefix is set.
+    subroutine name_temporaries(res, roots, spec, extra)
+        type(cse_result_t), intent(inout) :: res
+        type(expr_t), intent(in) :: roots(:)
+        type(kernel_spec_t), intent(in) :: spec
+        type(fg_str_t), intent(in), optional :: extra(:)
+        type(arena_t), pointer :: a
+        type(name_pool_t) :: pool
+        type(fg_str_t), allocatable :: tokens(:)
+        logical, allocatable :: known(:)
+        character(:), allocatable :: prefix, stem
+        integer :: k
+
+        if (res%n == 0) return
+        a => roots(1)%a
+        prefix = chars(spec%temp_prefix)
+        if (len(prefix) == 0 .and. spec%mode == KERNEL_SNIPPET) prefix = "t_"
+        call mnemonic_reserved_words(pool)
+        call reserve_identifiers(pool, chars(spec%name))
+        call reserve_identifiers(pool, chars(spec%module_name))
+        call reserve_identifiers(pool, chars(spec%special_module))
+        call reserve_identifiers(pool, chars(spec%scalar_type))
+        call reserve_all(pool, spec%args)
+        call reserve_all(pool, spec%arg_types)
+        call reserve_all(pool, spec%outputs)
+        call reserve_all(pool, spec%output_references)
+        call reserve_all(pool, spec%locals)
+        if (allocated(spec%bindings)) then
+            do k = 1, size(spec%bindings)
+                call reserve_identifiers(pool, chars(spec%bindings(k)%replacement))
+            end do
+        end if
+        if (present(extra)) then
+            do k = 1, size(extra)
+                call reserve_identifiers(pool, fg_chars(extra(k)))
+            end do
+        end if
+        do k = 1, a%size()
+            if (a%kind_of(k) == NK_FUNC) call reserve_identifiers(pool, &
+                chars(a%name_of(k)))
+        end do
+
+        allocate (tokens(a%size()))
+        allocate (known(a%size()), source=.false.)
+        do k = 1, res%n
+            stem = node_stem(a, res%ids(k), tokens, known)
+            res%names(k) = str(pool%claim(prefix//stem))
+            tokens(res%ids(k)) = fg_str(stem)
+            if (len(prefix) == 0) tokens(res%ids(k)) = fg_str(chars(res%names(k)))
+            known(res%ids(k)) = .true.
+        end do
+    end subroutine name_temporaries
+
+    subroutine reserve_all(pool, names)
+        type(name_pool_t), intent(inout) :: pool
+        type(str_t), allocatable, intent(in) :: names(:)
+        integer :: k
+
+        if (.not. allocated(names)) return
+        do k = 1, size(names)
+            call reserve_identifiers(pool, chars(names(k)))
+        end do
+    end subroutine reserve_all
+
+    !> Every identifier in `text`, such as f and vpar in f%vpar.
+    subroutine reserve_identifiers(pool, text)
+        type(name_pool_t), intent(inout) :: pool
+        character(*), intent(in) :: text
+        integer :: first, last
+
+        first = 1
+        do while (first <= len(text))
+            if (.not. identifier_start(text(first:first))) then
+                first = first + 1
+                cycle
+            end if
+            last = first
+            do while (last < len(text))
+                if (.not. identifier_part(text(last + 1:last + 1))) exit
+                last = last + 1
+            end do
+            call pool%reserve(text(first:last))
+            first = last + 1
+        end do
+    contains
+        pure logical function identifier_start(c)
+            character, intent(in) :: c
+            identifier_start = (c >= "a" .and. c <= "z") .or. (c >= "A" .and. c <= "Z")
+        end function identifier_start
+        pure logical function identifier_part(c)
+            character, intent(in) :: c
+            identifier_part = identifier_start(c) .or. (c >= "0" .and. c <= "9") .or. &
+                c == "_"
+        end function identifier_part
+    end subroutine reserve_identifiers
+
+    !> Mnemonic of node `id`, from the names of the temporaries below it and
+    !> the mnemonics of the other subexpressions, which are memoised.
+    recursive function node_stem(a, id, tokens, known) result(stem)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        type(fg_str_t), intent(inout) :: tokens(:)
+        logical, intent(inout) :: known(:)
+        character(:), allocatable :: stem
+        type(fg_str_t), allocatable :: parts(:)
+        integer :: k, exponent
+
+        if (known(id)) then
+            stem = fg_chars(tokens(id))
+            return
+        end if
+        select case (a%kind_of(id))
+        case (NK_INT)
+            stem = mnemonic_number(real(a%num_of(id), dp))
+        case (NK_RAT)
+            stem = mnemonic_number(real(a%num_of(id), dp)/real(a%den_of(id), dp))
+        case (NK_REAL)
+            stem = mnemonic_number(a%real_of(id))
+        case (NK_SYM, NK_CONST)
+            stem = mnemonic_token(chars(a%name_of(id)))
+        case (NK_ADD, NK_MUL, NK_FUNC)
+            allocate (parts(a%nargs_of(id)))
+            do k = 1, size(parts)
+                parts(k) = fg_str(node_stem(a, a%arg_of(id, k), tokens, known))
+            end do
+            select case (a%kind_of(id))
+            case (NK_ADD); stem = mnemonic_sum(parts)
+            case (NK_MUL); stem = mnemonic_product(parts)
+            case default; stem = mnemonic_call(chars(a%name_of(id)), parts)
+            end select
+        case (NK_POW)
+            exponent = a%arg_of(id, 2)
+            stem = node_stem(a, a%arg_of(id, 1), tokens, known)
+            select case (a%kind_of(exponent))
+            case (NK_INT)
+                stem = mnemonic_power(stem, real(a%num_of(exponent), dp), .true.)
+            case (NK_RAT)
+                stem = mnemonic_power(stem, real(a%num_of(exponent), dp)/ &
+                    real(a%den_of(exponent), dp), .true.)
+            case default
+                stem = mnemonic_binary(stem, "pow", node_stem(a, exponent, tokens, &
+                    known), "power")
+            end select
+        case default
+            stem = "c"
+        end select
+        tokens(id) = fg_str(stem)
+        known(id) = .true.
+    end function node_stem
 
     !> recip_of(b) is the node b**(-1) for every base b of a reciprocal power
     !> reachable from the roots, and zero elsewhere.
@@ -1214,15 +1375,11 @@ contains
             end if
         end if
 
-        if (len(chars(mapped_spec%temp_prefix)) > 0) then
-            res = cse_analyse(mapped_roots, chars(mapped_spec%temp_prefix), &
-                mapped_spec%cse_level, mapped_spec%remat_threshold, &
-                mapped_spec%bindings, mapped_spec%reciprocal_temporaries)
-        else
-            res = cse_analyse(mapped_roots, "t", mapped_spec%cse_level, &
-                mapped_spec%remat_threshold, mapped_spec%bindings, &
-                mapped_spec%reciprocal_temporaries)
-        end if
+        res = cse_analyse(mapped_roots, "t", mapped_spec%cse_level, &
+            mapped_spec%remat_threshold, mapped_spec%bindings, &
+            mapped_spec%reciprocal_temporaries)
+        if (.not. mapped_spec%array_temporaries) &
+            call name_temporaries(res, mapped_roots, mapped_spec)
 
         if (has_locals(mapped_spec)) then
             do k = 1, res%n
@@ -1390,11 +1547,12 @@ contains
             end if
         end do
 
-        prefix = chars(mapped_spec%temp_prefix)
-        if (len(prefix) == 0) prefix = "t"
-        res = cse_analyse(mapped_roots, prefix, mapped_spec%cse_level, &
+        res = cse_analyse(mapped_roots, "t", mapped_spec%cse_level, &
             mapped_spec%remat_threshold, mapped_spec%bindings, &
             mapped_spec%reciprocal_temporaries)
+        call name_temporaries(res, mapped_roots, mapped_spec, &
+            [fg_str("batch_n"), fg_str("batch_i"), fg_str(name), fg_str(inner), &
+            layout%names])
         do k = 1, res%n
             if (column_name(chars(res%names(k)))) then
                 message = "kernel emitter: temporary prefix collides with batch columns"

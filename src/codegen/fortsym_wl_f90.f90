@@ -25,7 +25,6 @@ module fortsym_wl_f90
     integer, parameter :: MAX_ASSIGNMENTS = 128
     integer, parameter :: MAX_EXPRESSION_NODES = 100000
 
-    character(*), parameter :: TEMP_PREFIX = "fsym_tmp"
     character(*), parameter :: GENERATED_NAME = "fortsym_generated_assignment"
 
 contains
@@ -254,7 +253,6 @@ contains
         spec%mode = KERNEL_SUBROUTINE
         spec%generator = str("fortsym_wl_f90")
         spec%regenerate_command = str("fortsym_wl_to_f90 input.wl output.f90")
-        spec%temp_prefix = str(TEMP_PREFIX)
         allocate (spec%args(ninputs), spec%outputs(nstatements))
         if (ninputs > 0) spec%args = inputs(1:ninputs)
         spec%outputs = targets
@@ -413,7 +411,6 @@ contains
         spec%mode = KERNEL_SUBROUTINE
         spec%generator = str("fortsym_wl_f90")
         spec%regenerate_command = str("fortsym_wl_to_f90 input.wl output.f90")
-        spec%temp_prefix = str(TEMP_PREFIX)
         allocate (spec%args(ninputs), spec%outputs(1))
         if (ninputs > 0) spec%args = inputs(1:ninputs)
         spec%outputs(1) = str(first_lhs)
@@ -1556,8 +1553,7 @@ contains
         ok = valid_fortran_name(name)
         if (.not. ok) return
         if (same_fortran_name(name, GENERATED_NAME) .or. &
-            same_fortran_name(name, "dp") .or. &
-            name_starts_with(name, TEMP_PREFIX)) then
+            same_fortran_name(name, "dp")) then
             ok = .false.
             return
         end if
@@ -1746,7 +1742,7 @@ contains
         ok = valid_fortran_name(name)
         if (.not. ok) return
         if (same_fortran_name(name, GENERATED_NAME) .or. &
-            same_fortran_name(name, "dp") .or. name_starts_with(name, TEMP_PREFIX)) then
+            same_fortran_name(name, "dp")) then
             ok = .false.
         end if
     end function valid_target_name
@@ -1772,21 +1768,6 @@ contains
             end if
         end do
     end function same_fortran_name
-
-    pure function name_starts_with(name, prefix) result(yes)
-        character(*), intent(in) :: name, prefix
-        logical                   :: yes
-        integer :: k
-
-        yes = len(name) >= len(prefix)
-        if (.not. yes) return
-        do k = 1, len(prefix)
-            if (lower_ascii(name(k:k)) /= lower_ascii(prefix(k:k))) then
-                yes = .false.
-                return
-            end if
-        end do
-    end function name_starts_with
 
     pure function lower_ascii(c) result(lower)
         character, intent(in) :: c

@@ -257,7 +257,6 @@ contains
         spec%locals = [(c%names(needed(k))%name(), k=1, size(needed))]
         spec%output_references = [spec%locals, str("s%v"), str("s%dv"), &
             str("s%dE"), str("s%d2E")]
-        spec%temp_prefix = str("t")
         source = emit_kernel([c%defs(needed), roots], spec, good, message=message)
         call check("kernel with locals emits", good)
         if (.not. good) print *, message

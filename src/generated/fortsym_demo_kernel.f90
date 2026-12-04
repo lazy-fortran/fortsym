@@ -7,17 +7,17 @@ subroutine fortsym_demo_kernel(x, y, f, dfdx, dfdy)
     implicit none
     real(dp), intent(in) :: x, y
     real(dp), intent(out) :: f, dfdx, dfdy
-    real(dp) :: t1, t2, t3, t4, t5, t6
+    real(dp) :: x_y, sin_x_y, exp_x_y, cos_x_y, cos_x_y_p_one, cos_x_y_p_one_sq
 
-    t1 = x*y
-    t2 = sin(t1)
-    t3 = exp(t1)
-    t4 = cos(t1)
-    t5 = t4 + 1
-    t6 = t5**2
-    f = t2**2 + t3/t5
-    dfdx = y*t4*t2*2 + y*t3*t2/t6 + y*t3/t5
-    dfdy = x*t4*t2*2 + x*t3*t2/t6 + x*t3/t5
+    x_y = x*y
+    sin_x_y = sin(x_y)
+    exp_x_y = exp(x_y)
+    cos_x_y = cos(x_y)
+    cos_x_y_p_one = cos_x_y + 1
+    cos_x_y_p_one_sq = cos_x_y_p_one**2
+    f = sin_x_y**2 + exp_x_y/cos_x_y_p_one
+    dfdx = y*cos_x_y*sin_x_y*2 + y*exp_x_y*sin_x_y/cos_x_y_p_one_sq + y*exp_x_y/cos_x_y_p_one
+    dfdy = x*cos_x_y*sin_x_y*2 + x*exp_x_y*sin_x_y/cos_x_y_p_one_sq + x*exp_x_y/cos_x_y_p_one
 
 end subroutine fortsym_demo_kernel
 
