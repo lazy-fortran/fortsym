@@ -57,10 +57,14 @@ if [ "$("$pixi" --version 2>/dev/null)" != "pixi $pixi_version" ]; then
 fi
 
 # Everything the provisioned tree depends on joins the key, the compiler too:
-# FLINT and SymEngine are built with it.
+# FLINT and SymEngine are built with it. FLINT's configure compiles for the
+# CPU model it detects (-march=znver4, -march=icelake-server, ...), so a tree
+# built on a runner with AVX-512 dies with SIGILL on one without; the CPU's
+# feature flags join too.
 key=$( {
     printf '%s\n' "$pixi_version" "$flint $flint_sha256 $flint_options" \
-        "$symengine $symengine_sha256 $symengine_options" "$(c++ --version | head -1)"
+        "$symengine $symengine_sha256 $symengine_options" "$(c++ --version | head -1)" \
+        "$(grep -m1 '^flags' /proc/cpuinfo 2> /dev/null || uname -m)"
     cat "$here/deps/pixi.toml" "$here/deps/pixi.lock"
 } | sha256sum | cut -c1-16)
 deps=$state/deps-$key
