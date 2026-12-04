@@ -6,7 +6,8 @@ defect. Read the [architecture](doc/architecture.md),
 Mesh discretization, finite-element assembly and numerical solvers belong in
 their numerical libraries; fortsym owns the reusable symbolic operations.
 
-Build and run the native tests with the commands in [README.md](README.md).
+Build and run the native tests as described in
+[Building](docs/guide/developer/building.md).
 Add a regression test for changed behavior using an independent algebraic,
 numerical, residual or compiler oracle. Tests must preserve domain conditions,
 refuse unsupported inputs explicitly, and distinguish `UNKNOWN` from a proof
