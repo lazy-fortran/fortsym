@@ -1762,6 +1762,12 @@ contains
         if (present(ok)) ok = valid
         if (present(cost_record)) cost_record = str("")
         if (.not. valid) then
+            ! a caller that does not ask for ok would write an empty kernel
+            if (.not. present(ok)) then
+                if (.not. allocated(diagnostic)) diagnostic = ""
+                if (len(diagnostic) == 0) diagnostic = "a value is not representable in real32"
+                error stop "emit_kernel refused " // chars(spec%name) // ": " // diagnostic
+            end if
             s = str("")
             return
         end if
@@ -1874,7 +1880,10 @@ contains
                     valid = .false.
             end do
             if (.not. valid) then
-                if (present(ok)) ok = .false.
+                if (.not. present(ok)) error stop "emit_kernel refused " // &
+                    chars(spec%name) // ": temporary array name collides with a " // &
+                    "procedure, argument or kind"
+                ok = .false.
                 if (present(message)) message = &
                     "temporary array name collides with a procedure, argument or kind"
                 s = str("")
