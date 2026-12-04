@@ -42,6 +42,7 @@ program test_fortsym_kernel
 
     call test_repeated_polynomial_derivatives()
     call test_exact_constant_quotients()
+    call test_real_constant_quotients_round_once()
     call test_wide_integer_literals()
     call test_cse_finds_sharing()
     call test_cse_skips_atoms()
@@ -371,6 +372,51 @@ contains
             end do
         end do
     end subroutine test_exact_constant_quotients
+
+    !> 3.0/5.0*x must use the binary64 number nearest 3/5, as 3.0_dp/5.0_dp
+    !> does, and not 3.0*(1/5.0), which is one unit in the last place above.
+    subroutine test_real_constant_quotients_round_once()
+        type(arena_t), target :: a
+        type(expr_t) :: x, roots(3)
+        character(:), allocatable :: code
+        integer :: unit, stat
+        logical :: good
+
+        call a%init()
+        x = sym(a, "x")
+        roots(1) = x*real_expr(a, 3.0_dp)/real_expr(a, 5.0_dp)
+        roots(2) = real_expr(a, 0.5_dp)*real_expr(a, 3.0_dp)*x/real_expr(a, 5.0_dp)
+        roots(3) = real_expr(a, 10.0_dp)/real_expr(a, 7.0_dp)*x
+        code = chars(emit_kernel(roots, spec_for("real_quotients", X_ARGS, &
+            [character(len=2) :: "r1", "r2", "r3"]), good))
+        call ok("real constant quotient kernel emits", good)
+        if (.not. good) return
+        open (newunit=unit, file="./fortsym_real_quotients.f90", &
+            status="replace", action="write")
+        write (unit, '(a)') code
+        write (unit, '(a)') "program drive_real_quotients"
+        write (unit, '(a)') "use, intrinsic :: iso_fortran_env, only: dp => real64"
+        write (unit, '(a)') "implicit none"
+        write (unit, '(a)') "real(dp) :: x, r(3)"
+        write (unit, '(a)') "integer :: k"
+        write (unit, '(a)') "do k = 1, 200"
+        write (unit, '(a)') "call random_number(x)"
+        write (unit, '(a)') "x = 4*x - 2"
+        write (unit, '(a)') "call real_quotients(x, r(1), r(2), r(3))"
+        write (unit, '(a)') "if (any(r /= x*[3.0_dp/5.0_dp, 3.0_dp/10.0_dp, "// &
+            "10.0_dp/7.0_dp])) error stop 1"
+        write (unit, '(a)') "end do"
+        write (unit, '(a)') "end program drive_real_quotients"
+        close (unit)
+        call execute_command_line("gfortran -O0 -ffp-contract=off "// &
+            "-o ./fortsym_real_quotients ./fortsym_real_quotients.f90 "// &
+            "> ./fortsym_real_quotients.log 2>&1", wait=.true., exitstat=stat)
+        call ok("real constant quotient kernel compiles", stat == 0)
+        if (stat /= 0) return
+        call execute_command_line("./fortsym_real_quotients "// &
+            ">> ./fortsym_real_quotients.log 2>&1", wait=.true., exitstat=stat)
+        call ok("real constant quotients round once at random points", stat == 0)
+    end subroutine test_real_constant_quotients_round_once
 
 
     subroutine ok(label, cond)
