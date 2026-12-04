@@ -17,7 +17,8 @@ module fortsym_kernel
         operator(==)
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_ADD, NK_MUL, NK_POW, &
         NK_FUNC, NK_SYM, NK_REAL, NK_BIG_INT, NK_BIG_RAT, NK_BIG_REAL, NK_CONST
-    use fortsym_expr, only: expr_t, operator(**)
+    use fortsym_expr, only: expr_t, operator(**), sym
+    use fortsym_subs, only: subs_many
     use fortsym_diff, only: tidy_numbers
     use fortsym_chain, only: fold_numbers
     use fortsym_eval, only: binding_t, eval_expr
@@ -641,19 +642,135 @@ contains
         integer, allocatable, intent(inout) :: constant_ids(:)
         type(str_t), allocatable, intent(inout) :: constant_stems(:)
         type(expr_t) :: r
-        integer, allocatable :: memo(:)
+        integer, allocatable :: memo(:), free_known(:)
 
         if (.not. allocated(constant_ids)) allocate (constant_ids(0), constant_stems(0))
-        r = tidy_numbers(fold_numbers(tidy_numbers(e)))
+        r = fold_with_roots(tidy_numbers(e))
         allocate (memo(r%a%size()), source=0)
-        r%id = fast_node(r%a, r%id, memo, constant_ids, constant_stems)
+        allocate (free_known(r%a%size()), source=0)
+        r%id = fast_node(r%a, r%id, memo, constant_ids, constant_stems, free_known)
         r = tidy_numbers(r)
     end function fast_form
 
-    recursive function fast_node(a, id, memo, constant_ids, constant_stems) result(out)
+    !> fold_numbers on `e` with every base b under a square root written as
+    !> s**2 for a fresh symbol s = sqrt(b), so that b and sqrt(b) merge as
+    !> powers of one base: sqrt(b) + b/sqrt(b)/2 becomes 1.5*sqrt(b).
+    function fold_with_roots(e) result(r)
+        type(expr_t), intent(in) :: e
+        type(expr_t) :: r
+        type(expr_t), allocatable :: old(:), new(:), back_old(:), back_new(:)
+        type(expr_t), allocatable :: roots(:)
+        type(expr_t) :: base
+        integer, allocatable :: bases(:)
+        logical, allocatable :: visited(:)
+        integer :: k, j
+
+        allocate (bases(0))
+        allocate (visited(e%a%size()), source=.false.)
+        call square_root_bases(e%a, e%id, bases, visited)
+        if (size(bases) == 0) then
+            r = tidy_numbers(fold_numbers(e))
+            return
+        end if
+        allocate (old(0), new(0), back_old(0), back_new(0), roots(size(bases)))
+        do k = 1, size(bases)
+            base = e
+            base%id = bases(k)
+            roots(k) = sym(e%a, "fortsym_sqrt_"//itoa_local(k))
+            back_old = [back_old, roots(k)**2, roots(k)]
+            back_new = [back_new, base, sqrt_of(base)]
+        end do
+        ! sqrt(b) and b**(p/2) first, then b itself.
+        do j = 1, size(visited)
+            if (.not. visited(j)) cycle
+            k = findloc(bases, root_base(e%a, j), 1)
+            if (k == 0) cycle
+            old = [old, node(e, j)]
+            new = [new, roots(k)**half_power(e%a, j)]
+        end do
+        do k = 1, size(bases)
+            base = e
+            base%id = bases(k)
+            old = [old, base]
+            new = [new, roots(k)**2]
+        end do
+        r = subs_many(e, old, new)
+        r = tidy_numbers(fold_numbers(tidy_numbers(r)))
+        r = subs_many(r, back_old, back_new)
+    contains
+        function node(template, id) result(out)
+            type(expr_t), intent(in) :: template
+            integer, intent(in) :: id
+            type(expr_t) :: out
+            out = template
+            out%id = id
+        end function node
+        function sqrt_of(b) result(out)
+            type(expr_t), intent(in) :: b
+            type(expr_t) :: out
+            out = b
+            out%id = b%a%func("sqrt", [b%id])
+        end function sqrt_of
+        function itoa_local(n) result(text)
+            integer, intent(in) :: n
+            character(:), allocatable :: text
+            character(len=12) :: buffer
+            write (buffer, '(i0)') n
+            text = trim(buffer)
+        end function itoa_local
+    end function fold_with_roots
+
+    !> The bases b of every sqrt(b) and b**(p/2) below `id`, visiting each
+    !> node of the DAG once.
+    recursive subroutine square_root_bases(a, id, bases, visited)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        integer, allocatable, intent(inout) :: bases(:)
+        logical, intent(inout) :: visited(:)
+        integer :: k, base
+
+        if (id > size(visited)) return
+        if (visited(id)) return
+        visited(id) = .true.
+        base = root_base(a, id)
+        if (base > 0) then
+            if (.not. any(bases == base)) bases = [bases, base]
+        end if
+        do k = 1, a%nargs_of(id)
+            call square_root_bases(a, a%arg_of(id, k), bases, visited)
+        end do
+    end subroutine square_root_bases
+
+    !> b when node `id` is sqrt(b) or b**(p/2), zero otherwise.
+    integer function root_base(a, id) result(base)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+
+        base = 0
+        if (a%kind_of(id) == NK_FUNC) then
+            if (chars(a%name_of(id)) == "sqrt" .and. a%nargs_of(id) == 1) &
+                base = a%arg_of(id, 1)
+        else if (a%kind_of(id) == NK_POW) then
+            if (a%kind_of(a%arg_of(id, 2)) == NK_RAT) then
+                if (a%den_of(a%arg_of(id, 2)) == 2_int64) base = a%arg_of(id, 1)
+            end if
+        end if
+    end function root_base
+
+    !> p for b**(p/2), one for sqrt(b).
+    integer function half_power(a, id)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+
+        half_power = 1
+        if (a%kind_of(id) == NK_POW) half_power = int(a%num_of(a%arg_of(id, 2)))
+    end function half_power
+
+    recursive function fast_node(a, id, memo, constant_ids, constant_stems, free_known) &
+            result(out)
         type(arena_t), intent(inout), target :: a
         integer, intent(in) :: id
-        integer, intent(inout) :: memo(:)
+        integer, intent(inout) :: memo(:), free_known(:)
         integer, allocatable, intent(inout) :: constant_ids(:)
         type(str_t), allocatable, intent(inout) :: constant_stems(:)
         integer :: out, k, base, exponent
@@ -666,14 +783,14 @@ contains
             end if
         end if
         out = id
-        if (symbol_free(a, id)) then
+        if (symbol_free(a, id, free_known)) then
             ! A value without symbols is computed once, here, and keeps the
             ! name of what it was computed from.
             out = constant_node(a, id, constant_ids, constant_stems)
         else
             select case (a%kind_of(id))
             case (NK_POW)
-                base = fast_node(a, a%arg_of(id, 1), memo, constant_ids, constant_stems)
+                base = fast_node(a, a%arg_of(id, 1), memo, constant_ids, constant_stems, free_known)
                 exponent = a%arg_of(id, 2)
                 if (a%kind_of(exponent) == NK_RAT .and. a%den_of(exponent) == 2_int64) then
                     out = a%func("sqrt", [base])
@@ -690,11 +807,11 @@ contains
                 ! rounded once into one literal.
                 allocate (args(0), constants(0))
                 do k = 1, a%nargs_of(id)
-                    if (symbol_free(a, a%arg_of(id, k))) then
+                    if (symbol_free(a, a%arg_of(id, k), free_known)) then
                         constants = [constants, a%arg_of(id, k)]
                     else
                         args = [args, fast_node(a, a%arg_of(id, k), memo, constant_ids, &
-                            constant_stems)]
+                            constant_stems, free_known)]
                     end if
                 end do
                 if (size(constants) == 1) then
@@ -716,7 +833,7 @@ contains
                 allocate (args(a%nargs_of(id)))
                 do k = 1, size(args)
                     args(k) = fast_node(a, a%arg_of(id, k), memo, constant_ids, &
-                        constant_stems)
+                        constant_stems, free_known)
                 end do
                 if (any(args /= [(a%arg_of(id, k), k = 1, size(args))])) &
                     out = a%func(chars(a%name_of(id)), args)
@@ -855,23 +972,33 @@ contains
 
     !> Whether the value of `id` depends on no symbol. Function heads with
     !> bindings or unknown meaning count as symbols.
-    recursive logical function symbol_free(a, id) result(free)
+    recursive logical function symbol_free(a, id, known) result(free)
         type(arena_t), intent(in) :: a
         integer, intent(in) :: id
+        !> 0 unknown, 1 free, 2 depends on a symbol, so that shared nodes are
+        !> visited once; nodes newer than the cache are not cached.
+        integer, intent(inout) :: known(:)
         integer :: k
 
+        if (id <= size(known)) then
+            if (known(id) /= 0) then
+                free = known(id) == 1
+                return
+            end if
+        end if
         select case (a%kind_of(id))
         case (NK_INT, NK_RAT, NK_REAL, NK_BIG_INT, NK_BIG_RAT, NK_BIG_REAL, NK_CONST)
             free = .true.
         case (NK_ADD, NK_MUL, NK_POW, NK_FUNC)
             free = a%nargs_of(id) > 0
             do k = 1, a%nargs_of(id)
-                if (.not. free) return
-                free = symbol_free(a, a%arg_of(id, k))
+                if (.not. free) exit
+                free = symbol_free(a, a%arg_of(id, k), known)
             end do
         case default
             free = .false.
         end select
+        if (id <= size(known)) known(id) = merge(1, 2, free)
     end function symbol_free
 
     !> The value of a symbol-free node as one number: exact when it is a

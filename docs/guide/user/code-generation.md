@@ -25,6 +25,26 @@ Generated source:
 {!build/doc-media/doc_codegen.txt!}
 ```
 
+## Example: Coulomb force and its derivative
+
+The pair force $\mathbf{F} = g\,\mathbf{d}/|\mathbf{d}|^3$, the potential
+$g/|\mathbf{d}|$ and their Jacobian-vector product along
+$(\dot{\mathbf{d}}, \dot g)$:
+
+```fortran
+{!example/doc_codegen_coulomb.f90!}
+```
+
+Each temporary is named after the value it holds. The sum of squares is
+`norm_sq_dx_dy_dz`, its square root `norm_dx_dy_dz` and the shared reciprocal
+power `inv_norm_dx_dy_dz_cube`. The derivative kernel takes one square root and
+one division, and writes $|\mathbf{d}|^{-5}$ as a product of reciprocals rather
+than a call to `pow`:
+
+```fortran
+{!build/doc-media/doc_codegen_coulomb.txt!}
+```
+
 The generated file needs neither fortsym nor a computer algebra system to
 compile. Commit it in the consuming project together with its generator, so
 that CI can regenerate it and compare.

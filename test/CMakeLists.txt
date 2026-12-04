@@ -273,7 +273,8 @@ add_test(NAME example_fourier_constitutive_density
     COMMAND example_fourier_constitutive_density)
 add_test(NAME example_killing_vectors COMMAND example_killing_vectors)
 add_test(NAME example_2d_spacetime_forms COMMAND example_2d_spacetime_forms)
-foreach(_doc IN ITEMS doc_quickstart doc_derivatives doc_zero_test doc_codegen doc_plot)
+foreach(_doc IN ITEMS doc_quickstart doc_derivatives doc_zero_test doc_codegen
+        doc_codegen_coulomb doc_plot)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/work/${_doc}")
     add_test(NAME ${_doc} COMMAND ${_doc}
         WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/work/${_doc}")

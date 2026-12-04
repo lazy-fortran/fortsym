@@ -1867,6 +1867,14 @@ contains
         code = chars(emit_kernel(roots, sp))
         call ok("exact form keeps the rational power", &
             index(code, "(-3.0_dp/2.0_dp)") > 0)
+
+        ! b and sqrt(b) are powers of one base: sqrt(b) + b/sqrt(b)/2 is
+        ! 1.5*sqrt(b).
+        roots(1) = parsed(a, "sqrt(x**2 + y**2) + (x**2 + y**2)/sqrt(x**2 + y**2)/2")
+        sp%exact = .false.
+        code = chars(emit_kernel(roots, sp))
+        call ok("square root and its square merge", index(code, "1.5_dp") > 0 .and. &
+            count_substring(code, "sqrt(") == 1 .and. index(code, "/") == 0)
     end subroutine test_fast_form_is_default
 
     !> A temporary is named after its value, and an argument that already
