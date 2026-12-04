@@ -196,7 +196,7 @@ contains
         call ok("Fortran emitter declares real64", &
             index(chars(fortran_source), "real(real64)") > 0)
         call ok("Fortran emitter writes both roots", &
-            index(chars(fortran_source), "s = t3") > 0)
+            index(chars(fortran_source), "s = x_y") > 0)
 
         open (newunit=unit, file="./fortsym_ir_fortran.f90", &
             status="replace", action="write", iostat=ios)
@@ -360,10 +360,12 @@ contains
         call ok("default policy expands small powers", &
             index(default_source, " ** ") == 0)
         call ok("default policy eliminates the constant division", &
-            index(default_source, "5.0000000000000000E-001_real64") > 0)
+            index(default_source, "y * 0.5_real64") > 0)
         call ok("default policy folds exact zero and one elements", &
-            index(default_source, "0.0000000000000000E+000_real64") == 0 .and. &
-            index(default_source, "1.0000000000000000E+000_real64") == 0)
+            index(default_source, " 0.0_real64") == 0 .and. &
+            index(default_source, "(0.0_real64") == 0 .and. &
+            index(default_source, " 1.0_real64") == 0 .and. &
+            index(default_source, "(1.0_real64") == 0)
         call ok("default policy shapes a one-use product", &
             index(default_source, " + (x * y)") > 0)
 
@@ -405,7 +407,7 @@ contains
         call ok("conservative policy retains powers", &
             index(conservative_source, " ** ") > 0)
         call ok("conservative policy retains a product temporary", &
-            index(conservative_source, " = (x * y)") > 0)
+            index(conservative_source, "x_y = x * y") > 0)
     end subroutine test_emission_policies
 
     subroutine test_target_driven_emission()

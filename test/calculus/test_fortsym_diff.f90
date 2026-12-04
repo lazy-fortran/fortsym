@@ -141,7 +141,7 @@ contains
 
         ! Independent Rodrigues oracle:
         ! P_1(x)=x and P_2(x)=(3x^2-1)/2, hence P_2'(x)=3x.
-        p1 = legendrep(num(arena, 2) - 1, num(arena, 0), x)
+        p1 = legendrep(num(arena, 1), num(arena, 0), x)
         old(1) = p1
         old(2) = p2
         replacement(1) = x
@@ -153,7 +153,7 @@ contains
             abs(symbolic_value - 3.0_dp*point) < 1.0e-13_dp)
 
         q1 = legendreq(num(arena, 1), num(arena, 0), x)
-        q0 = legendreq(num(arena, 1) - 1, num(arena, 0), x)
+        q0 = legendreq(num(arena, 0), num(arena, 0), x)
         derivative = diff(q1, x)
         old(1) = q0
         old(2) = q1

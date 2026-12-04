@@ -69,7 +69,6 @@ program gen_rbf_derivatives
     spec%outputs(2) = str('dvariance')
     spec%outputs(3) = str('ddistance')
     spec%outputs(4) = str('dlengthscale')
-    spec%temp_prefix = str('t')
     spec%generator = str('gen_rbf_derivatives')
     spec%generator_revision = str(trim(revision(:revision_length)))
     spec%regenerate_command = str( &

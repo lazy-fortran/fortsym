@@ -22,7 +22,7 @@ auto-tests = true
 link = ["symengine", "flint", "mpfr", "gmp", "stdc++", "dl"]
 
 [dependencies]
-fortgen = { git = "https://github.com/lazy-fortran/fortgen", rev = "c11d5e851fa21840684f822e7590d83d9147bfdc" }
+fortgen = { git = "https://github.com/lazy-fortran/fortgen", rev = "034edfa2652c55ddeeb13ee1a5b1148a6efcaaac" }
 # Plotting. fortsym samples an expression into arrays and maps options; it
 # implements no plotting of its own, and anything missing is fixed upstream in
 # fortplot rather than worked around here. See issue #44.

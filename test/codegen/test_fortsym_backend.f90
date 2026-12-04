@@ -57,7 +57,6 @@ program test_fortsym_backend
 
     roots(1) = x*x + num(arena, 1)
     spec%name = str("backend_test")
-    spec%temp_prefix = str("t")
     spec%generator = str("backend_protocol_test")
     allocate (spec%args(1), spec%outputs(1))
     spec%args(1) = str("x")

@@ -28,6 +28,7 @@ module fortsym_print
         DIA_NATIVE, DIA_FORTRAN, DIA_WOLFRAM, fortran_function_supported, &
         fortran_function_arity_ok
     use fortsym_context, only: kernel_binding_t
+    use fortgen_string, only: shortest_decimal
     implicit none
     private
 
@@ -933,6 +934,14 @@ contains
         integer,         intent(in)    :: context
         logical :: wrap
 
+        if (d%rational_literals) then
+            wrap = a%num_of(id) < 0_int64 .and. context >= PREC_MUL
+            if (wrap) call b%append("(")
+            call b%append(shortest_decimal(real(a%num_of(id), dp)/ &
+                real(a%den_of(id), dp), .false.)//chars(d%real_suffix))
+            if (wrap) call b%append(")")
+            return
+        end if
         wrap = context > PREC_MUL
         if (wrap) call b%append("(")
         call b%append(chars(str(a%num_of(id))))
@@ -942,6 +951,16 @@ contains
         if (d%id == DIA_FORTRAN) call b%append(chars(d%int_real_suffix))
         if (wrap) call b%append(")")
     end subroutine emit_rational
+
+    !> Whether id is the rational 1/n or -1/n.
+    pure logical function unit_fraction(a, id)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+
+        unit_fraction = .false.
+        if (a%kind_of(id) /= NK_RAT) return
+        unit_fraction = abs(a%num_of(id)) == 1_int64
+    end function unit_fraction
 
     !> An arbitrary-precision exact scalar. Native and CAS dialects accept the
     !> canonical decimal spelling directly. Fortran receives real literals so
@@ -1012,7 +1031,9 @@ contains
         ! Same reason as emit_integer: "- -1.0_dp" is not valid Fortran.
         wrap = v < 0.0_dp .and. context >= PREC_MUL
         if (wrap) call b%append("(")
-        if (d%compact_reals) then
+        if (d%rational_literals) then
+            call b%append(shortest_decimal(v, .false.))
+        else if (d%compact_reals) then
             call b%append(compact_real(v))
         else
             call b%append(chars(str(v)))
@@ -1283,7 +1304,9 @@ contains
         case (NK_BIG_REAL)
             call emit_big_real(b, a, id, d, context, magnitude_only=.true.)
         case (NK_REAL)
-            if (d%compact_reals) then
+            if (d%rational_literals) then
+                call b%append(shortest_decimal(-a%real_of(id), .false.))
+            else if (d%compact_reals) then
                 call b%append(compact_real(-a%real_of(id)))
             else
                 call b%append(chars(str(-a%real_of(id))))
@@ -1319,6 +1342,11 @@ contains
         integer :: slash, first
         logical :: wrap
 
+        if (a%kind_of(id) == NK_RAT .and. d%rational_literals) then
+            call b%append(shortest_decimal(abs(real(a%num_of(id), dp))/ &
+                real(a%den_of(id), dp), .false.)//chars(d%real_suffix))
+            return
+        end if
         text = chars(a%exact_text_of(id))
         first = 1
         if (text(1:1) == "-") first = 2
@@ -1468,6 +1496,14 @@ contains
                     if (.not. first) call b%append("*")
                     call emit(b, a, numer(k), d, PREC_MUL, ids, names, bindings)
                     first = .false.
+                    cycle
+                end if
+                ! Without rational literals, x*1/10 is written x/10: the
+                ! same value without the multiplication.
+                if (.not. first .and. d%id == DIA_FORTRAN .and. &
+                    .not. d%rational_literals .and. unit_fraction(a, numer(k))) then
+                    call b%append("/"//chars(str(a%den_of(numer(k))))// &
+                        chars(d%int_real_suffix))
                     cycle
                 end if
                 if (numeric_is_negative(a, numer(k))) then
@@ -1832,6 +1868,12 @@ contains
                 call b%append(chars(str(expo)))
                 if (wrap) call b%append(")")
             end if
+            return
+        end if
+        ! In a kernel a lone reciprocal power reads as the quotient 1/b**n.
+        if (d%rational_literals .and. is_reciprocal(a, id, base, expo)) then
+            call emit_product_factors(b, a, [id], d, context, ids, names, &
+                .false., bindings)
             return
         end if
         if (wrap) call b%append("(")

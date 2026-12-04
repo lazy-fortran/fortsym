@@ -58,7 +58,6 @@ program gen_demo
 
     spec%name = str("fortsym_demo_kernel")
     spec%mode = KERNEL_SUBROUTINE
-    spec%temp_prefix = str("t")
     spec%generator = str("gen_demo")
     allocate (spec%args(2), spec%outputs(3))
     spec%args(1) = str("x")

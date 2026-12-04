@@ -37,7 +37,8 @@ source = emit_typed_kernel([f], spec, ok, message)
 - `type_name`: the Fortran derived-type name used for every argument, output,
   and temporary. It must already provide `+`, `-`, `*`, `/`, integer `**`,
   and whichever elementary functions the kernel calls.
-- `temp_prefix`: prefix for generated temporaries (default `"t"`).
+- `temp_prefix`: optional prefix in front of the temporaries, which are named
+  after the expressions they hold (`x_y`, `sin_x_y`).
 - `literal_constructor`: empty emits a bare real literal (`2.0_dp`), relying
   on a mixed-type operator overload between `real(dp)` and `type_name`.
   Nonempty wraps every literal in a call to that constructor name instead,

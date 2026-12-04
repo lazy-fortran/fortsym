@@ -85,7 +85,6 @@ program gen_matern52_hvp
     spec%outputs(6) = str('lv_b_d')
     spec%outputs(7) = str('ll_b')
     spec%outputs(8) = str('ll_b_d')
-    spec%temp_prefix = str('fs_t')
     spec%generator = str('gen_matern52_hvp')
     spec%generator_revision = str(trim(revision(:revision_length)))
     spec%regenerate_command = str('fo exec gen_matern52_hvp OUTPUT_PATH FORTSYM_REVISION')

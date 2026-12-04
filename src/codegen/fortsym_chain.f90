@@ -737,6 +737,8 @@ contains
         logical :: divides
 
         do i = 1, size(factors)
+            ! An earlier sum may already have absorbed this factor.
+            if (factors(i) < 0) cycle
             if (a%kind_of(factors(i)) /= NK_ADD) cycle
             sum_id = factors(i)
             do j = 1, size(factors)

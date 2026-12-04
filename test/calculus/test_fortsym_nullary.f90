@@ -45,18 +45,18 @@ program test_fortsym_nullary
         forward = jvp([c], [x], one)
         call zero("JVP c()", forward(1))
         forward = jvp([c*x], [x], one)
-        call check("JVP c()*x", forward(1) == one(1)*c)
+        call check("JVP c()*x", forward(1) == c)
         forward = jvp([func("c", [x])], [x], one)
-        value = func("Derivative1", [sym(arena, "c"), num(arena, 1), x])*one(1)
+        value = func("Derivative1", [sym(arena, "c"), num(arena, 1), x])
         call check("JVP preserves unknown unary derivative", forward(1) == value)
     end if
     if (mode == "" .or. mode == "vjp") then
         reverse = vjp([c], [x], one)
         call zero("VJP c()", reverse(1))
         reverse = vjp([c*x], [x], one)
-        call check("VJP c()*x", reverse(1) == one(1)*c)
+        call check("VJP c()*x", reverse(1) == c)
         reverse = vjp([func("c", [x])], [x], one)
-        value = one(1)*func("Derivative1", [sym(arena, "c"), num(arena, 1), x])
+        value = func("Derivative1", [sym(arena, "c"), num(arena, 1), x])
         call check("VJP preserves unknown unary derivative", reverse(1) == value)
     end if
     print *, "nullary checks:", ncheck - nfail, "passed;", nfail, "failed"

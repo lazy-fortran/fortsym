@@ -32,6 +32,11 @@ module fortsym_kernel_taylor
     use fortsym_kernel_ir, only: kernel_ir_t, lower_kernel_ir, &
         IR_LITERAL, IR_SYMBOL, IR_CONSTANT, IR_ADD, IR_MUL, IR_POW, IR_FUNCTION
     use fortsym_kernel_emit, only: fortran_constant_text
+    use fortgen_string, only: fg_str_t => str_t, fg_str => str, fg_chars => chars, &
+        shortest_decimal
+    use fortgen_layout, only: wrap_fortran_source
+    use fortgen_mnemonic, only: name_pool_t, mnemonic_reserved_words, mnemonic_token, &
+        mnemonic_number, mnemonic_product, mnemonic_sum, mnemonic_power, mnemonic_call
     implicit none
     private
 
@@ -47,7 +52,8 @@ module fortsym_kernel_taylor
         type(str_t), allocatable :: args(:)
         !> Output series array names, one per root expression.
         type(str_t), allocatable :: outputs(:)
-        !> Prefix for generated temporary series arrays. Defaults to "s".
+        !> Optional prefix for the temporary series arrays, which are named
+        !> after the series they hold (sin_x, one_m_x).
         type(str_t) :: temp_prefix
         !> Caller-supplied elementary recurrence names. Defaults below.
         type(str_t) :: mul_name
@@ -86,6 +92,9 @@ module fortsym_kernel_taylor
         !> order 0.
         logical :: is_literal = .false.
         type(str_t) :: literal_raw
+        !> Mnemonic of the series, from which the names of the temporaries
+        !> that use it are built.
+        type(str_t) :: token
     end type noderef_t
 
 contains
@@ -135,7 +144,7 @@ contains
         needs_one = has_negative_power(ir)
         one_name = str("")
         if (needs_one) then
-            one_name = temp_prefix_of(spec)//str("one")
+            one_name = fresh(spec, temp_names, "one")
             call body%append("    ")
             call body%append(one_name)
             call body%append("(k) = ")
@@ -193,12 +202,14 @@ contains
             ref(idx)%array = spec%args(j)
             ref(idx)%scalar = spec%args(j)//str("(k)")
             ref(idx)%has_array = .true.
+            ref(idx)%token = str(mnemonic_token(chars(spec%args(j))))
             return
         case (IR_LITERAL)
             ref(idx)%scalar = merge_text(ir%nodes(idx)%value, spec)
             ref(idx)%has_array = .false.
             ref(idx)%is_literal = .true.
             ref(idx)%literal_raw = raw_text(ir%nodes(idx)%value, spec)
+            ref(idx)%token = str(mnemonic_number(ir%nodes(idx)%value))
             return
         case (IR_CONSTANT)
             if (chars(ir%nodes(idx)%name) == "i") then
@@ -221,6 +232,7 @@ contains
                 zero_text(spec)//str(", k == 0)")
             ref(idx)%has_array = .false.
             ref(idx)%is_literal = .true.
+            ref(idx)%token = str(mnemonic_token(chars(ir%nodes(idx)%name)))
             return
         end select
 
@@ -253,9 +265,15 @@ contains
         integer, intent(inout) :: n_temps
         type(strbuf_t), intent(inout) :: body
         type(str_t) :: name, text
+        type(fg_str_t), allocatable :: terms(:)
         integer :: j, child
 
-        name = temp_prefix_of(spec)//str(idx)
+        allocate (terms(ir%nodes(idx)%n_operands))
+        do j = 1, size(terms)
+            child = ir%operands(ir%nodes(idx)%first_operand + j - 1)
+            terms(j) = fg_str(chars(ref(child)%token))
+        end do
+        name = fresh(spec, temp_names, mnemonic_sum(terms))
         call append_temp_name(temp_names, n_temps, name)
         text = str("")
         do j = 1, ir%nodes(idx)%n_operands
@@ -271,6 +289,7 @@ contains
         ref(idx)%array = name
         ref(idx)%scalar = name//str("(k)")
         ref(idx)%has_array = .true.
+        ref(idx)%token = name
     end subroutine render_add
 
     subroutine render_mul(ir, idx, spec, ref, temp_names, n_temps, synth_id, &
@@ -300,17 +319,23 @@ contains
     !> handled by direct scalar scaling, which is exact and needs no call:
     !> (c*a)_k = c*a_k for a true constant c. Two series call mul_name.
     subroutine multiply_step(a, b, spec, temp_names, n_temps, synth_id, body, &
-            result)
+            result, stem)
         type(noderef_t), intent(in) :: a, b
         type(taylor_emit_spec_t), intent(in) :: spec
         type(str_t), allocatable, intent(inout) :: temp_names(:)
         integer, intent(inout) :: n_temps, synth_id
         type(strbuf_t), intent(inout) :: body
         type(noderef_t), intent(out) :: result
+        character(*), intent(in), optional :: stem
         type(str_t) :: name
 
         synth_id = synth_id + 1
-        name = temp_prefix_of(spec)//str("x")//str(synth_id)
+        if (present(stem)) then
+            name = fresh(spec, temp_names, stem)
+        else
+            name = fresh(spec, temp_names, mnemonic_product( &
+                [fg_str(chars(a%token)), fg_str(chars(b%token))]))
+        end if
         call append_temp_name(temp_names, n_temps, name)
         if (.not. a%has_array .or. .not. b%has_array) then
             call body%append("    ")
@@ -335,6 +360,7 @@ contains
         result%array = name
         result%scalar = name//str("(k)")
         result%has_array = .true.
+        result%token = name
     end subroutine multiply_step
 
     subroutine render_pow(ir, idx, base_idx, exp_idx, spec, ref, temp_names, &
@@ -373,6 +399,7 @@ contains
             ref(idx)%has_array = .false.
             ref(idx)%is_literal = .true.
             ref(idx)%literal_raw = raw_text(1.0_dp, spec)
+            ref(idx)%token = str("one")
             return
         end if
         if (n == 1) then
@@ -382,7 +409,8 @@ contains
         acc = ref(base_idx)
         do i = 2, abs(n)
             call multiply_step(acc, ref(base_idx), spec, temp_names, n_temps, &
-                synth_id, body, result)
+                synth_id, body, result, mnemonic_power(chars(ref(base_idx)%token), &
+                real(i, dp), .true.))
             acc = result
         end do
         if (n > 0) then
@@ -390,7 +418,8 @@ contains
             return
         end if
         synth_id = synth_id + 1
-        name = temp_prefix_of(spec)//str("x")//str(synth_id)
+        name = fresh(spec, temp_names, mnemonic_power(chars(ref(base_idx)%token), &
+            real(n, dp), .true.))
         call append_temp_name(temp_names, n_temps, name)
         call body%append("    call ")
         call body%append(spec%div_name)
@@ -405,6 +434,7 @@ contains
         ref(idx)%array = name
         ref(idx)%scalar = name//str("(k)")
         ref(idx)%has_array = .true.
+        ref(idx)%token = name
     end subroutine render_pow
 
     subroutine ensure_array(r, spec, temp_names, n_temps, synth_id, body)
@@ -417,7 +447,7 @@ contains
 
         if (r%has_array) return
         synth_id = synth_id + 1
-        name = temp_prefix_of(spec)//str("x")//str(synth_id)
+        name = fresh(spec, temp_names, chars(r%token))
         call append_temp_name(temp_names, n_temps, name)
         call body%append("    ")
         call body%append(name)
@@ -427,6 +457,7 @@ contains
         r%array = name
         r%scalar = name//str("(k)")
         r%has_array = .true.
+        r%token = name
     end subroutine ensure_array
 
     subroutine render_function(ir, idx, spec, ref, temp_names, n_temps, &
@@ -454,9 +485,11 @@ contains
         select case (chars(fname))
         case ("sin", "cos")
             synth_id = synth_id + 1
-            sname = temp_prefix_of(spec)//str("x")//str(synth_id)//str("s")
-            cname = temp_prefix_of(spec)//str("x")//str(synth_id)//str("c")
+            sname = fresh(spec, temp_names, mnemonic_call("sin", &
+                [fg_str(chars(argref%token))]))
             call append_temp_name(temp_names, n_temps, sname)
+            cname = fresh(spec, temp_names, mnemonic_call("cos", &
+                [fg_str(chars(argref%token))]))
             call append_temp_name(temp_names, n_temps, cname)
             call body%append("    call ")
             call body%append(spec%sincos_name)
@@ -471,14 +504,17 @@ contains
             if (chars(fname) == "sin") then
                 ref(idx)%array = sname
                 ref(idx)%scalar = sname//str("(k)")
+                ref(idx)%token = sname
             else
                 ref(idx)%array = cname
                 ref(idx)%scalar = cname//str("(k)")
+                ref(idx)%token = cname
             end if
             ref(idx)%has_array = .true.
         case ("exp")
             synth_id = synth_id + 1
-            name = temp_prefix_of(spec)//str("x")//str(synth_id)
+            name = fresh(spec, temp_names, mnemonic_call("exp", &
+                [fg_str(chars(argref%token))]))
             call append_temp_name(temp_names, n_temps, name)
             call body%append("    call ")
             call body%append(spec%exp_name)
@@ -491,6 +527,7 @@ contains
             ref(idx)%array = name
             ref(idx)%scalar = name//str("(k)")
             ref(idx)%has_array = .true.
+            ref(idx)%token = name
         case default
             ok = .false.
             message = "emit_taylor_step: unsupported function for Taylor "// &
@@ -515,13 +552,41 @@ contains
         end do
     end function has_negative_power
 
-    function temp_prefix_of(spec) result(prefix)
+    !> temp_prefix and `stem`, made unique against the arguments, outputs,
+    !> procedure and recurrence names, the existing temporaries, the series
+    !> `one` and the reserved words of Fortran, C and Python.
+    function fresh(spec, temp_names, stem) result(name)
         type(taylor_emit_spec_t), intent(in) :: spec
-        type(str_t) :: prefix
+        type(str_t), intent(in) :: temp_names(:)
+        character(*), intent(in) :: stem
+        type(str_t) :: name
+        type(name_pool_t) :: pool
+        integer :: j
 
-        prefix = spec%temp_prefix
-        if (prefix%is_empty()) prefix = str("s")
-    end function temp_prefix_of
+        call mnemonic_reserved_words(pool)
+        call pool%reserve("one")
+        call pool%reserve(chars(spec%name))
+        call pool%reserve(chars(spec%mul_name))
+        call pool%reserve(chars(spec%div_name))
+        call pool%reserve(chars(spec%sincos_name))
+        call pool%reserve(chars(spec%exp_name))
+        call pool%reserve(chars(spec%type_name))
+        call pool%reserve(chars(spec%literal_constructor))
+        do j = 1, size(spec%args)
+            call pool%reserve(chars(spec%args(j)))
+        end do
+        do j = 1, size(spec%outputs)
+            call pool%reserve(chars(spec%outputs(j)))
+        end do
+        do j = 1, size(temp_names)
+            call pool%reserve(chars(temp_names(j)))
+        end do
+        if (stem == "one" .and. size(temp_names) == 0) then
+            name = str(chars(spec%temp_prefix)//"one")
+        else
+            name = str(pool%claim(chars(spec%temp_prefix)//stem))
+        end if
+    end function fresh
 
     !> The k==0-only contribution of a constant series to an additive sum,
     !> generalised to spec%type_name/literal_constructor: "merge(<value>,
@@ -557,22 +622,16 @@ contains
         real(dp), intent(in) :: value
         type(taylor_emit_spec_t), intent(in) :: spec
         type(str_t) :: text
-        character(32) :: buf
-
-        write (buf, '(ES24.16E3)') value
         if (spec%literal_constructor%is_empty()) then
-            text = str(trim(adjustl(buf))//"_dp")
+            text = str(shortest_decimal(value, .false.)//"_dp")
         else
             text = spec%literal_constructor//str("(")// &
-                str(trim(adjustl(buf))//"_dp")//str(")")
+                str(shortest_decimal(value, .false.)//"_dp")//str(")")
         end if
     end function typed_literal
 
-    !> The additive/multiplicative-identity zero literal. Default emits the
-    !> exact "0.0_dp" merge_text always used before this field existed
-    !> (not typed_literal(0.0_dp, ...), which would reformat it through
-    !> ES24.16E3 and change the default emission); a nonempty
-    !> literal_constructor wraps it the same way as any other literal.
+    !> The additive identity "0.0_dp"; a nonempty literal_constructor wraps
+    !> it the same way as any other literal.
     function zero_text(spec) result(text)
         type(taylor_emit_spec_t), intent(in) :: spec
         type(str_t) :: text
@@ -703,7 +762,7 @@ contains
         call out%append("end subroutine ")
         call out%append(spec%name)
         call out%newline()
-        source = out%to_str()
+        source = str(wrap_fortran_source(chars(out%to_str())))
     end function assemble_taylor
 
 end module fortsym_kernel_taylor

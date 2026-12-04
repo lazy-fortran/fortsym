@@ -44,7 +44,6 @@ program gen_rbf_leaf
     spec%name = str('fortml_generated_rbf_leaf_fortran')
     spec%args = [str('variance'), str('distance'), str('lengthscale')]
     spec%outputs = [str('output')]
-    spec%temp_prefix = str('t')
     spec%generator = str('gen_rbf_leaf')
     spec%generator_revision = str(trim(revision(:revision_length)))
     spec%regenerate_command = str( &

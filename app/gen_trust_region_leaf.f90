@@ -91,7 +91,6 @@ program gen_trust_region_leaf
     spec%args = [str('log_lengthscale'), str('log_mean'), str('base_length')]
     spec%outputs = [str('side_length'), str('side_d_log_lengthscale'), &
         str('side_d_log_mean'), str('side_d_base_length')]
-    spec%temp_prefix = str('t')
     ! FortBO calls this from a `pure` elemental loop.
     spec%pure_procedure = .true.
     spec%generator = str('gen_trust_region_leaf')

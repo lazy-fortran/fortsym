@@ -25,6 +25,11 @@ module fortsym_rigorous_emit
     use fortsym_string, only: str_t, strbuf_t, str, chars
     use fortsym_names, only: valid_fortran_name
     use fortsym_exact, only: exact_add, exact_mul, exact_pow
+    use fortgen_string, only: fg_str_t => str_t, fg_str => str, fg_chars => chars, &
+        shortest_decimal
+    use fortgen_mnemonic, only: name_pool_t, mnemonic_reserved_words, mnemonic_token, &
+        mnemonic_number, mnemonic_product, mnemonic_sum, mnemonic_power, mnemonic_call, &
+        mnemonic_binary
     implicit none
     private
 
@@ -1221,14 +1226,13 @@ contains
         logical, intent(in) :: rigorous
         type(str_t) :: source
         type(strbuf_t) :: b
-        character(:), allocatable :: prefix, kind_in, kind_out, kind_tmp
-        type(str_t), allocatable :: names(:)
+        character(:), allocatable :: kind_in, kind_out, kind_tmp
+        type(str_t), allocatable :: names(:), temps(:)
         logical, allocatable :: cplx(:), used(:)
         integer :: k, op, sine, cosine
         integer, allocatable :: pairs(:)
 
-        prefix = chars(spec%temp_prefix)
-        if (len(prefix) == 0) prefix = "t"
+        temps = temporary_names(ir, spec)
         call complex_flags(ir, spec, cplx)
         allocate (pairs(ir%n), source=0)
         if (rigorous) call trig_pairs(ir, spec%runtime, pairs)
@@ -1310,7 +1314,7 @@ contains
                 if (ir%ops(k)%op == OP_ARG) cycle
                 if (rigorous .and. op == 2) cycle
                 if (.not. rigorous .and. (cplx(k) .neqv. (op == 2))) cycle
-                names = [names, str(prefix//itoa(k))]
+                names = [names, temps(k)]
             end do
             if (size(names) > 0) then
                 if (rigorous) then
@@ -1336,18 +1340,18 @@ contains
                     sine = pairs(k)
                 end if
                 call b%append("    call "//chars(spec%runtime%sincos)//"("// &
-                    ref(ir, ir%ops(k)%a, spec, prefix)//", "// &
-                    prefix//itoa(sine)//", "//prefix//itoa(cosine)//")")
+                    ref(ir, ir%ops(k)%a, spec, temps)//", "// &
+                    chars(temps(sine))//", "//chars(temps(cosine))//")")
                 call b%newline()
                 cycle
             end if
-            call b%append("    "//prefix//itoa(k)//" = "// &
-                op_text(ir, k, spec, prefix, rigorous))
+            call b%append("    "//chars(temps(k))//" = "// &
+                op_text(ir, k, spec, temps, rigorous))
             call b%newline()
         end do
         do k = 1, size(spec%outputs)
             call b%append("    "//chars(spec%outputs(k))//" = "// &
-                ref(ir, ir%outputs(k), spec, prefix))
+                ref(ir, ir%outputs(k), spec, temps))
             call b%newline()
         end do
         call b%append("end subroutine "//chars(spec%name))
@@ -1377,25 +1381,25 @@ contains
         call b%newline()
     end subroutine append_list
 
-    function ref(ir, k, spec, prefix) result(text)
+    function ref(ir, k, spec, temps) result(text)
         type(rir_t), intent(in) :: ir
         integer, intent(in) :: k
         type(rigorous_kernel_spec_t), intent(in) :: spec
-        character(*), intent(in) :: prefix
+        type(str_t), intent(in) :: temps(:)
         character(:), allocatable :: text
 
         if (ir%ops(k)%op == OP_ARG) then
             text = chars(spec%args(ir%ops(k)%n))
         else
-            text = prefix//itoa(k)
+            text = chars(temps(k))
         end if
     end function ref
 
-    function op_text(ir, k, spec, prefix, rigorous) result(text)
+    function op_text(ir, k, spec, temps, rigorous) result(text)
         type(rir_t), intent(in) :: ir
         integer, intent(in) :: k
         type(rigorous_kernel_spec_t), intent(in) :: spec
-        character(*), intent(in) :: prefix
+        type(str_t), intent(in) :: temps(:)
         logical, intent(in) :: rigorous
         character(:), allocatable :: text
         character(:), allocatable :: a, b, fn
@@ -1404,8 +1408,8 @@ contains
         r = ir%ops(k)
         a = ""
         b = ""
-        if (r%a > 0) a = ref(ir, r%a, spec, prefix)
-        if (r%b > 0) b = ref(ir, r%b, spec, prefix)
+        if (r%a > 0) a = ref(ir, r%a, spec, temps)
+        if (r%b > 0) b = ref(ir, r%b, spec, temps)
         if (rigorous) then
             fn = runtime_name(spec%runtime, r%op)
             select case (r%op)
@@ -1464,21 +1468,93 @@ contains
         end select
     end function op_text
 
-    !> Exact real64 literal: integers in integer spelling, everything else with
-    !> 17 significant digits, which read back to the same double.
+    !> Exact real64 literal: the shortest decimal that reads back as x.
     function literal(x) result(text)
         real(dp), intent(in) :: x
         character(:), allocatable :: text
-        character(len=40) :: buf
 
-        if (abs(x) < 9.0e15_dp .and. x == aint(x)) then
-            write (buf, '(i0)') int(x, int64)
-            text = trim(buf)//".0_real64"
-        else
-            write (buf, '(es25.17e3)') x
-            text = trim(adjustl(buf))//"_real64"
-        end if
+        text = shortest_decimal(x, .false.)//"_real64"
     end function literal
+
+    !> Name of every operation, built from the expression it computes
+    !> (fortgen_mnemonic): x*y is x_y, the runtime exponential of it exp_x_y.
+    !> Names avoid the arguments, outputs, procedure, runtime names and the
+    !> reserved words of Fortran, C and Python; temp_prefix goes in front.
+    function temporary_names(ir, spec) result(temps)
+        type(rir_t), intent(in) :: ir
+        type(rigorous_kernel_spec_t), intent(in) :: spec
+        type(str_t), allocatable :: temps(:)
+        type(fg_str_t), allocatable :: tokens(:)
+        type(name_pool_t) :: pool
+        character(:), allocatable :: prefix, stem, a, b
+        type(rop_t) :: r
+        integer :: k, op
+
+        prefix = chars(spec%temp_prefix)
+        call mnemonic_reserved_words(pool)
+        call pool%reserve(chars(spec%name))
+        call pool%reserve(chars(spec%runtime%module_name))
+        call pool%reserve(chars(spec%runtime%type_name))
+        call pool%reserve(chars(spec%runtime%sincos))
+        do op = OP_POINT, OP_LOG
+            call pool%reserve(runtime_name(spec%runtime, op))
+        end do
+        do k = 1, size(spec%args)
+            call pool%reserve(chars(spec%args(k)))
+        end do
+        do k = 1, size(spec%outputs)
+            call pool%reserve(chars(spec%outputs(k)))
+        end do
+        allocate (temps(ir%n), tokens(ir%n))
+        do k = 1, ir%n
+            r = ir%ops(k)
+            a = ""
+            b = ""
+            if (r%a > 0) a = fg_chars(tokens(r%a))
+            if (r%b > 0) b = fg_chars(tokens(r%b))
+            select case (r%op)
+            case (OP_ARG)
+                temps(k) = spec%args(r%n)
+                tokens(k) = fg_str(mnemonic_token(chars(spec%args(r%n))))
+                cycle
+            case (OP_POINT)
+                stem = mnemonic_number(r%x)
+            case (OP_ADD)
+                stem = mnemonic_sum([fg_str(a), fg_str(b)])
+            case (OP_SUB)
+                stem = mnemonic_sum([fg_str(a), fg_str("neg_"//b)])
+            case (OP_MUL)
+                stem = mnemonic_product([fg_str(a), fg_str(b)])
+            case (OP_DIV)
+                stem = mnemonic_binary(a, "over", b, "quot")
+            case (OP_NEG)
+                stem = mnemonic_product([fg_str("neg_one"), fg_str(a)])
+            case (OP_INV)
+                stem = mnemonic_power(a, -1.0_dp, .true.)
+            case (OP_SQRT)
+                stem = mnemonic_power(a, 0.5_dp, .true.)
+            case (OP_POWI)
+                stem = mnemonic_power(a, real(r%n, dp), .true.)
+            case (OP_SCALE)
+                stem = mnemonic_product([fg_str(mnemonic_number(r%x)), fg_str(a)])
+            case (OP_EXP)
+                stem = mnemonic_call("exp", [fg_str(a)])
+            case (OP_SIN)
+                stem = mnemonic_call("sin", [fg_str(a)])
+            case (OP_COS)
+                stem = mnemonic_call("cos", [fg_str(a)])
+            case (OP_ABS)
+                stem = mnemonic_call("abs", [fg_str(a)])
+            case (OP_LOG)
+                stem = mnemonic_call("log", [fg_str(a)])
+            case default
+                stem = "c"
+            end select
+            temps(k) = str(pool%claim(prefix//stem))
+            tokens(k) = fg_str(stem)
+            if (len(prefix) == 0) tokens(k) = fg_str(chars(temps(k)))
+        end do
+    end function temporary_names
 
     pure function itoa(n) result(text)
         integer, intent(in) :: n

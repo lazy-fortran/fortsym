@@ -21,7 +21,7 @@ module fortsym_products
     use fortsym_expr, only: expr_t, sym, num, func, is_valid, &
         operator(+), operator(-), operator(*), operator(/), operator(**), &
         operator(==), sin, cos, tan, exp, log, sqrt, abs, sinh, cosh, tanh
-    use fortsym_diff, only: diff
+    use fortsym_diff, only: diff, reduced_exponent, tidy_numbers
     use fortsym_subs, only: subs_many
     implicit none
     private
@@ -77,7 +77,7 @@ contains
                 allocate(cache(node_count), known(node_count))
                 known = .false.
             end if
-            r(i) = tangent_node(f(i), v, w, cache, known)
+            r(i) = tidy_numbers(tangent_node(f(i), v, w, cache, known))
         end do
     end function jvp
 
@@ -111,7 +111,7 @@ contains
             call propagate_bar(a, i, bars(i), bars, v)
         end do
         do j = 1, size(v)
-            r(j) = bars(v(j)%id)
+            r(j) = tidy_numbers(bars(v(j)%id))
         end do
     end function vjp
 
@@ -169,6 +169,7 @@ contains
                         term = num(e%a, 0)
                         exit
                     end if
+                    if (is_one_expr(child)) cycle
                     term = term*child
                 end do
                 if (is_zero_expr(term)) cycle
@@ -186,7 +187,7 @@ contains
             if (is_zero_expr(dexpo)) then
                 tangent = num(e%a, 0)
                 if (.not. is_zero_expr(dbase)) then
-                    tangent = expo*base**(expo - 1)*dbase
+                    tangent = expo*base**reduced_exponent(expo)*dbase
                 end if
             else if (is_zero_expr(dbase)) then
                 tangent = base**expo*log(base)*dexpo
@@ -421,7 +422,9 @@ contains
             do i = 1, e%nargs()
                 contribution = bar
                 do j = 1, e%nargs()
-                    if (j /= i) contribution = contribution*e%arg(j)
+                    if (j == i) cycle
+                    if (is_one_expr(e%arg(j))) cycle
+                    contribution = contribution*e%arg(j)
                 end do
                 child = e%arg(i)
                 call add_bar(bars(child%id), contribution)
@@ -429,7 +432,7 @@ contains
         case (NK_POW)
             child = e%arg(1)
             other = e%arg(2)
-            contribution = bar*other*child**(other - 1)
+            contribution = bar*other*child**reduced_exponent(other)
             call add_bar(bars(child%id), contribution)
             if (.not. is_constant_kind(other%kind())) then
                 contribution = bar*child**other*log(child)
@@ -490,6 +493,15 @@ contains
         if (.not. is_valid(e)) return
         if (e%kind() == NK_INT) zero = e%a%num_of(e%id) == 0_int64
     end function is_zero_expr
+
+    function is_one_expr(e) result(one)
+        type(expr_t), intent(in) :: e
+        logical :: one
+
+        one = .false.
+        if (.not. is_valid(e)) return
+        if (e%kind() == NK_INT) one = e%a%num_of(e%id) == 1_int64
+    end function is_one_expr
 
     pure function is_constant_kind(kind) result(constant)
         integer, intent(in) :: kind

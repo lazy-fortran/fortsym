@@ -108,7 +108,6 @@ program gen_posterior_moment_leaf
     spec%name = str('fortbo_generated_posterior_moment_leaf')
     spec%args = [str('variance'), str('variance_d1'), str('variance_d2')]
     spec%outputs = [str('sd'), str('sd_d1'), str('sd_d2')]
-    spec%temp_prefix = str('t')
     ! FortBO calls this from a `pure` elemental loop.
     spec%pure_procedure = .true.
     spec%generator = str('gen_posterior_moment_leaf')

@@ -107,7 +107,6 @@ program gen_preference_leaf
         str('probability_d_f_b'), str('probability_d_scale'), &
         str('log_probability'), str('log_probability_d_f_a'), &
         str('log_probability_d_f_b'), str('log_probability_d_scale')]
-    spec%temp_prefix = str('t')
     ! FortBO calls this leaf from `pure` scalar helpers.
     spec%pure_procedure = .true.
     spec%generator = str('gen_preference_leaf')

@@ -12,11 +12,16 @@ module fortsym_kernel
     ! which silently types anything beginning with s or t and turns a misspelled
     ! variable into a fresh zero. Every temporary here is declared.
     use, intrinsic :: iso_fortran_env, only: int64, real32, real64
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortsym_string, only: str_t, strbuf_t, str, chars, compare_str, &
         operator(==)
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_ADD, NK_MUL, NK_POW, &
-        NK_FUNC, NK_SYM, NK_REAL, NK_BIG_INT, NK_BIG_RAT, NK_BIG_REAL
+        NK_FUNC, NK_SYM, NK_REAL, NK_BIG_INT, NK_BIG_RAT, NK_BIG_REAL, NK_CONST
     use fortsym_expr, only: expr_t, operator(**)
+    use fortsym_diff, only: tidy_numbers
+    use fortsym_chain, only: fold_numbers
+    use fortsym_eval, only: binding_t, eval_expr
+    use fortsym_exact, only: exact_to_real
     use fortsym_dialect, only: dialect_t, dialect, DIA_FORTRAN, fn_spelling, &
         fortran_function_uses_special
     use fortsym_context, only: kernel_binding_t, active_bindings
@@ -34,7 +39,10 @@ module fortsym_kernel
         TARGET_SIMD_VALUE => TARGET_FORTRAN_OPENMP_SIMD, &
         TARGET_METAL_VALUE => TARGET_METAL, &
         target_directives, target_is_valid, target_name
-    use fortgen_string, only: fg_str => str, fg_chars => chars
+    use fortgen_string, only: fg_str => str, fg_chars => chars, fg_str_t => str_t
+    use fortgen_mnemonic, only: name_pool_t, mnemonic_reserved_words, mnemonic_token, &
+        mnemonic_number, mnemonic_product, mnemonic_sum, mnemonic_power, mnemonic_call, &
+        mnemonic_binary, mnemonic_owned
     use fortgen_batch_layout, only: batch_layout_t, GROUP_INPUT, validate_batch_layout
     use fortsym_precision, only: PRECISION_REAL64, PRECISION_REAL32, &
         PRECISION_MIXED, precision_is_valid, precision_name
@@ -126,7 +134,9 @@ module fortsym_kernel
         !> partial derivatives, taken from the current context (bind in
         !> fortsym_jet). Unbound heads are refused.
         type(kernel_binding_t), allocatable, private :: bindings(:)
-        !> Prefix for generated temporaries.
+        !> Optional prefix for the temporaries, which are named after the
+        !> expressions they hold (x_y, sin_x_y). With array_temporaries it
+        !> names the array, "t" when empty.
         type(str_t)              :: temp_prefix
         !> Module supplying the special functions that Fortran lacks (Bessel
         !> I and K, the complete elliptic integrals and their log pieces).
@@ -180,9 +190,21 @@ module fortsym_kernel
         logical                  :: elemental_procedure = .false.
         !> Name 1/b once when reciprocal powers of a base b occur more than
         !> once, and multiply by that temporary and its integer powers instead
-        !> of dividing at every use. Opt-in: products then round differently
-        !> from the divisions of the default output.
+        !> of dividing at every use. Always on unless `exact` is set.
         logical                  :: reciprocal_temporaries = .false.
+        !> Emit the expression as written: rationals as quotients 3.0_dp/2.0_dp,
+        !> no folding beyond exact numbers, a division at every reciprocal.
+        !> The default instead emits the fastest kernel of the same value up
+        !> to rounding: numbers folded into one literal (0.1_dp, 1.5_dp),
+        !> like terms and powers merged, common factors taken out of sums,
+        !> half-integer powers as sqrt, and shared reciprocals multiplied.
+        logical                  :: exact = .false.
+        !> Literals the fast form computed from expressions without symbols,
+        !> with the mnemonics of those expressions. Each becomes a named
+        !> temporary, two_over_pi = 0.6366197723675814_dp, which the compiler
+        !> propagates like the bare literal.
+        integer, allocatable, private :: constant_ids(:)
+        type(str_t), allocatable, private :: constant_stems(:)
     end type kernel_spec_t
 
     !> Which nodes became temporaries, and in what order they must be assigned.
@@ -553,13 +575,16 @@ contains
     !> which is added to the arena when absent and named once it has more
     !> than one use.
     function cse_analyse(roots, prefix, cse_level, remat_threshold, bindings, &
-            reciprocals) result(res)
+            reciprocals, constants) result(res)
         type(expr_t), intent(in) :: roots(:)
         character(*), intent(in) :: prefix
         integer, intent(in), optional :: cse_level, remat_threshold
         type(kernel_binding_t), intent(in), optional :: bindings(:)
         logical, intent(in), optional :: reciprocals
+        !> Nodes named even when used once.
+        integer, intent(in), optional :: constants(:)
         type(cse_result_t)       :: res
+        integer, allocatable :: always(:)
 
         integer, allocatable :: refs(:), recip_of(:)
         logical, allocatable :: emitted(:)
@@ -582,6 +607,8 @@ contains
         end if
 
         a => roots(1)%a
+        allocate (always(0))
+        if (present(constants)) always = constants
         if (hoist) call intern_reciprocals(roots, recip_of)
         capacity = a%size()
         if (.not. hoist) allocate (recip_of(capacity), source=0)
@@ -597,10 +624,521 @@ contains
         ! Post-order, so a temporary's own dependencies are assigned first.
         do k = 1, size(roots)
             call collect(a, roots(k)%id, refs, emitted, res, prefix, level, &
-                threshold, bindings, recip_of, hoist)
+                threshold, bindings, recip_of, hoist, always)
             res%root_end(k) = res%n
         end do
     end function cse_analyse
+
+    !> The fastest form of `e` with the same value up to rounding: the
+    !> rewrites of fold_numbers; every subexpression without symbols, such as
+    !> sqrt(2/pi), evaluated to one literal; the numbers of a sum or product
+    !> combined into one; every half-integer power b**(p/2) as sqrt(b)**p,
+    !> a square root and multiplications instead of a call to pow; and the
+    !> numbers of a product taken out of its integer powers, so x/(2*y)
+    !> multiplies by 0.5 instead of dividing by 2.
+    function fast_form(e, constant_ids, constant_stems) result(r)
+        type(expr_t), intent(in) :: e
+        integer, allocatable, intent(inout) :: constant_ids(:)
+        type(str_t), allocatable, intent(inout) :: constant_stems(:)
+        type(expr_t) :: r
+        integer, allocatable :: memo(:)
+
+        if (.not. allocated(constant_ids)) allocate (constant_ids(0), constant_stems(0))
+        r = tidy_numbers(fold_numbers(tidy_numbers(e)))
+        allocate (memo(r%a%size()), source=0)
+        r%id = fast_node(r%a, r%id, memo, constant_ids, constant_stems)
+        r = tidy_numbers(r)
+    end function fast_form
+
+    recursive function fast_node(a, id, memo, constant_ids, constant_stems) result(out)
+        type(arena_t), intent(inout), target :: a
+        integer, intent(in) :: id
+        integer, intent(inout) :: memo(:)
+        integer, allocatable, intent(inout) :: constant_ids(:)
+        type(str_t), allocatable, intent(inout) :: constant_stems(:)
+        integer :: out, k, base, exponent
+        integer, allocatable :: args(:), constants(:)
+
+        if (id <= size(memo)) then
+            if (memo(id) > 0) then
+                out = memo(id)
+                return
+            end if
+        end if
+        out = id
+        if (symbol_free(a, id)) then
+            ! A value without symbols is computed once, here, and keeps the
+            ! name of what it was computed from.
+            out = constant_node(a, id, constant_ids, constant_stems)
+        else
+            select case (a%kind_of(id))
+            case (NK_POW)
+                base = fast_node(a, a%arg_of(id, 1), memo, constant_ids, constant_stems)
+                exponent = a%arg_of(id, 2)
+                if (a%kind_of(exponent) == NK_RAT .and. a%den_of(exponent) == 2_int64) then
+                    out = a%func("sqrt", [base])
+                    if (a%num_of(exponent) /= 1_int64) &
+                        out = a%pow(out, a%int(a%num_of(exponent)))
+                else if (a%kind_of(exponent) == NK_INT .and. a%kind_of(base) == NK_MUL) then
+                    out = numbers_out_of_power(a, base, exponent)
+                    if (out == 0) out = a%pow(base, exponent)
+                else if (base /= a%arg_of(id, 1)) then
+                    out = a%pow(base, exponent)
+                end if
+            case (NK_ADD, NK_MUL)
+                ! The symbol-free operands are combined exactly, then
+                ! rounded once into one literal.
+                allocate (args(0), constants(0))
+                do k = 1, a%nargs_of(id)
+                    if (symbol_free(a, a%arg_of(id, k))) then
+                        constants = [constants, a%arg_of(id, k)]
+                    else
+                        args = [args, fast_node(a, a%arg_of(id, k), memo, constant_ids, &
+                            constant_stems)]
+                    end if
+                end do
+                if (size(constants) == 1) then
+                    args = [constant_node(a, constants(1), constant_ids, constant_stems), args]
+                else if (size(constants) > 1) then
+                    if (a%kind_of(id) == NK_ADD) then
+                        k = a%add(constants)
+                    else
+                        k = a%mul(constants)
+                    end if
+                    args = [constant_node(a, k, constant_ids, constant_stems), args]
+                end if
+                if (a%kind_of(id) == NK_ADD) then
+                    out = a%add(args)
+                else
+                    out = a%mul(args)
+                end if
+            case (NK_FUNC)
+                allocate (args(a%nargs_of(id)))
+                do k = 1, size(args)
+                    args(k) = fast_node(a, a%arg_of(id, k), memo, constant_ids, &
+                        constant_stems)
+                end do
+                if (any(args /= [(a%arg_of(id, k), k = 1, size(args))])) &
+                    out = a%func(chars(a%name_of(id)), args)
+            end select
+        end if
+        if (id <= size(memo)) memo(id) = out
+    end function fast_node
+
+    !> The number a symbol-free node stands for. A real literal computed from
+    !> constants or functions, such as sqrt(2/pi), is recorded with the
+    !> mnemonic of that expression, so that it gets a name.
+    function constant_node(a, id, constant_ids, constant_stems) result(out)
+        type(arena_t), intent(inout), target :: a
+        integer, intent(in) :: id
+        integer, allocatable, intent(inout) :: constant_ids(:)
+        type(str_t), allocatable, intent(inout) :: constant_stems(:)
+        integer :: out
+
+        out = number_node(a, id)
+        if (a%kind_of(out) /= NK_REAL .or. a%kind_of(id) == NK_REAL) return
+        if (any(constant_ids == out)) return
+        constant_ids = [constant_ids, out]
+        constant_stems = [constant_stems, str(constant_stem(a, id))]
+    end function constant_node
+
+    function constants_of(spec) result(ids)
+        type(kernel_spec_t), intent(in) :: spec
+        integer, allocatable :: ids(:)
+
+        allocate (ids(0))
+        if (allocated(spec%constant_ids)) ids = spec%constant_ids
+    end function constants_of
+
+    !> Value of a symbol-free node in binary64. Exact numbers round once from
+    !> their exact value; functions go through the evaluator.
+    recursive function real_value(a, id, defined) result(value)
+        type(arena_t), intent(inout), target :: a
+        integer, intent(in) :: id
+        logical, intent(out) :: defined
+        real(dp) :: value, part
+        integer, allocatable :: args(:)
+        type(expr_t) :: e
+        type(binding_t) :: none
+        integer :: k
+
+        defined = .true.
+        select case (a%kind_of(id))
+        case (NK_INT, NK_RAT, NK_BIG_INT, NK_BIG_RAT)
+            value = exact_to_real(chars(a%exact_text_of(id)), defined)
+            ! Below the smallest subnormal the nearest binary64 value is zero.
+            if (.not. defined) defined = below_subnormal(chars(a%exact_text_of(id)))
+            if (.not. defined) return
+            if (below_subnormal(chars(a%exact_text_of(id)))) value = 0.0_dp
+        case (NK_REAL)
+            value = a%real_of(id)
+        case (NK_ADD, NK_MUL)
+            value = merge(0.0_dp, 1.0_dp, a%kind_of(id) == NK_ADD)
+            do k = 1, a%nargs_of(id)
+                part = real_value(a, a%arg_of(id, k), defined)
+                if (.not. defined) return
+                if (a%kind_of(id) == NK_ADD) then
+                    value = value + part
+                else
+                    value = value*part
+                end if
+            end do
+        case (NK_POW)
+            value = real_value(a, a%arg_of(id, 1), defined)
+            if (.not. defined) return
+            part = real_value(a, a%arg_of(id, 2), defined)
+            if (.not. defined) return
+            if (part == aint(part) .and. abs(part) < 1024.0_dp) then
+                value = value**int(part)
+            else
+                value = value**part
+            end if
+        case default
+            ! Constants and functions: the evaluator, on real arguments.
+            if (a%kind_of(id) == NK_FUNC) then
+                allocate (args(a%nargs_of(id)))
+                do k = 1, size(args)
+                    part = real_value(a, a%arg_of(id, k), defined)
+                    if (.not. defined) return
+                    args(k) = a%real(part)
+                end do
+                k = a%func(chars(a%name_of(id)), args)
+            else
+                k = id
+            end if
+            e%a => a
+            e%id = k
+            e%generation = a%generation_value()
+            value = eval_expr(e, none, defined)
+        end select
+    end function real_value
+
+    !> Whether the exact rational p/q in decimal text is below 1e-330 in
+    !> magnitude, judged from the digit counts.
+    pure logical function below_subnormal(text)
+        character(*), intent(in) :: text
+        integer :: slash, digits_p, digits_q
+
+        below_subnormal = .false.
+        slash = index(text, "/")
+        if (slash == 0) return
+        digits_p = slash - 1
+        if (text(1:1) == "-") digits_p = digits_p - 1
+        digits_q = len(text) - slash
+        below_subnormal = digits_p - digits_q < -330
+    end function below_subnormal
+
+    !> Mnemonic of a symbol-free expression, sqrt(2/pi) as sqrt_two_over_pi.
+    function constant_stem(a, id) result(stem)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        character(:), allocatable :: stem
+        type(fg_str_t), allocatable :: tokens(:)
+        logical, allocatable :: known(:)
+
+        allocate (tokens(a%size()))
+        allocate (known(a%size()), source=.false.)
+        stem = node_stem(a, id, tokens, known)
+    end function constant_stem
+
+    !> Whether `id` is a literal number.
+    pure logical function is_number(a, id)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        select case (a%kind_of(id))
+        case (NK_INT, NK_RAT, NK_REAL, NK_BIG_INT, NK_BIG_RAT, NK_BIG_REAL)
+            is_number = .true.
+        case default
+            is_number = .false.
+        end select
+    end function is_number
+
+    !> Whether the value of `id` depends on no symbol. Function heads with
+    !> bindings or unknown meaning count as symbols.
+    recursive logical function symbol_free(a, id) result(free)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        integer :: k
+
+        select case (a%kind_of(id))
+        case (NK_INT, NK_RAT, NK_REAL, NK_BIG_INT, NK_BIG_RAT, NK_BIG_REAL, NK_CONST)
+            free = .true.
+        case (NK_ADD, NK_MUL, NK_POW, NK_FUNC)
+            free = a%nargs_of(id) > 0
+            do k = 1, a%nargs_of(id)
+                if (.not. free) return
+                free = symbol_free(a, a%arg_of(id, k))
+            end do
+        case default
+            free = .false.
+        end select
+    end function symbol_free
+
+    !> The value of a symbol-free node as one number: exact when it is a
+    !> machine-size integer or rational, otherwise the nearest real; the node
+    !> itself when it has no finite real value, as for an unknown function or i.
+    function number_node(a, id) result(out)
+        type(arena_t), intent(inout), target :: a
+        integer, intent(in) :: id
+        integer :: out
+        type(expr_t) :: e
+        type(binding_t) :: none
+        real(dp) :: value
+        logical :: defined
+
+        out = id
+        if (a%kind_of(id) == NK_INT .or. a%kind_of(id) == NK_RAT) return
+        e%a => a
+        e%id = id
+        e%generation = a%generation_value()
+        ! Exact numbers are combined exactly and rounded once, so that
+        ! 10**400/(10**400 + 1) is 1.0 rather than inf/inf.
+        e = tidy_numbers(e)
+        select case (a%kind_of(e%id))
+        case (NK_INT, NK_RAT)
+            out = e%id
+            return
+        case default
+            value = real_value(a, e%id, defined)
+        end select
+        if (.not. defined) return
+        if (.not. ieee_is_finite(value)) return
+        if (value == aint(value) .and. abs(value) < 2.0_dp**31) then
+            out = a%int(int(value, int64))
+        else
+            out = a%real(value)
+        end if
+    end function number_node
+
+    !> (c*rest)**n as c**n * rest**n for the exact numbers c of the product,
+    !> zero when the product has none.
+    function numbers_out_of_power(a, product, exponent) result(out)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: product, exponent
+        integer :: out, k, kind
+        integer, allocatable :: numbers(:), rest(:)
+
+        out = 0
+        allocate (numbers(0), rest(0))
+        do k = 1, a%nargs_of(product)
+            kind = a%kind_of(a%arg_of(product, k))
+            if (kind == NK_INT .or. kind == NK_RAT .or. kind == NK_BIG_INT .or. &
+                kind == NK_BIG_RAT) then
+                numbers = [numbers, a%pow(a%arg_of(product, k), exponent)]
+            else
+                rest = [rest, a%arg_of(product, k)]
+            end if
+        end do
+        if (size(numbers) == 0 .or. size(rest) == 0) return
+        if (size(rest) == 1) then
+            out = a%mul([numbers, a%pow(rest(1), exponent)])
+        else
+            out = a%mul([numbers, a%pow(a%mul(rest), exponent)])
+        end if
+    end function numbers_out_of_power
+
+    !> Name every temporary after the expression it holds (fortgen_mnemonic):
+    !> x*y is x_y, sin(x*y) is sin_x_y. Names avoid the arguments, outputs,
+    !> locals, kernel and module names, the bound replacements, `extra` and
+    !> the reserved words of Fortran, C and Python. temp_prefix goes in front.
+    !> A snippet's host may type its temporaries implicitly by their first
+    !> letter, as `implicit real(dp) (s-t)` does, so a snippet's names start
+    !> with `t_` unless temp_prefix is set.
+    subroutine name_temporaries(res, roots, spec, extra)
+        type(cse_result_t), intent(inout) :: res
+        type(expr_t), intent(in) :: roots(:)
+        type(kernel_spec_t), intent(in) :: spec
+        type(fg_str_t), intent(in), optional :: extra(:)
+        type(arena_t), pointer :: a
+        type(name_pool_t) :: pool
+        type(fg_str_t), allocatable :: tokens(:)
+        logical, allocatable :: known(:)
+        character(:), allocatable :: prefix, stem
+        integer, allocatable :: label(:)
+        integer :: k, j, owner
+
+        if (res%n == 0) return
+        a => roots(1)%a
+        prefix = chars(spec%temp_prefix)
+        if (len(prefix) == 0 .and. spec%mode == KERNEL_SNIPPET) prefix = "t_"
+        call mnemonic_reserved_words(pool)
+        call reserve_identifiers(pool, chars(spec%name))
+        call reserve_identifiers(pool, chars(spec%module_name))
+        call reserve_identifiers(pool, chars(spec%special_module))
+        call reserve_identifiers(pool, chars(spec%scalar_type))
+        call reserve_all(pool, spec%args)
+        call reserve_all(pool, spec%arg_types)
+        call reserve_all(pool, spec%outputs)
+        call reserve_all(pool, spec%output_references)
+        call reserve_all(pool, spec%locals)
+        if (allocated(spec%bindings)) then
+            do k = 1, size(spec%bindings)
+                call reserve_identifiers(pool, chars(spec%bindings(k)%replacement))
+            end do
+        end if
+        if (present(extra)) then
+            do k = 1, size(extra)
+                call reserve_identifiers(pool, fg_chars(extra(k)))
+            end do
+        end if
+        do k = 1, a%size()
+            if (a%kind_of(k) == NK_FUNC) call reserve_identifiers(pool, &
+                chars(a%name_of(k)))
+        end do
+
+        allocate (tokens(a%size()))
+        allocate (known(a%size()), source=.false.)
+        ! The one root whose value needs each node, or -1 when several do.
+        ! Arena nodes are interned bottom-up, so every child precedes its
+        ! parents.
+        allocate (label(a%size()), source=0)
+        do k = 1, size(roots)
+            call share(label(roots(k)%id), k)
+        end do
+        do k = a%size(), 1, -1
+            if (label(k) == 0) cycle
+            do j = 1, a%nargs_of(k)
+                call share(label(a%arg_of(k, j)), label(k))
+            end do
+        end do
+        do k = 1, res%n
+            owner = label(res%ids(k))
+            j = 0
+            if (allocated(spec%constant_ids)) j = findloc(spec%constant_ids, res%ids(k), 1)
+            if (j > 0) then
+                stem = chars(spec%constant_stems(j))
+                owner = 0
+            else
+                stem = node_stem(a, res%ids(k), tokens, known)
+            end if
+            if (owner > 0) stem = mnemonic_owned(stem, root_name(spec, owner))
+            res%names(k) = str(pool%claim(prefix//stem))
+            tokens(res%ids(k)) = fg_str(stem)
+            if (len(prefix) == 0) tokens(res%ids(k)) = fg_str(chars(res%names(k)))
+            known(res%ids(k)) = .true.
+        end do
+    contains
+        pure subroutine share(node_label, by)
+            integer, intent(inout) :: node_label
+            integer, intent(in) :: by
+            if (node_label == 0) then
+                node_label = by
+            else if (node_label /= by) then
+                node_label = -1
+            end if
+        end subroutine share
+    end subroutine name_temporaries
+
+    !> The output reference that root k assigns.
+    function root_name(spec, k) result(name)
+        type(kernel_spec_t), intent(in) :: spec
+        integer, intent(in) :: k
+        character(:), allocatable :: name
+
+        name = ""
+        if (allocated(spec%output_references)) then
+            if (k <= size(spec%output_references)) name = chars(spec%output_references(k))
+        else if (allocated(spec%outputs)) then
+            if (k <= size(spec%outputs)) name = chars(spec%outputs(k))
+        end if
+    end function root_name
+
+    subroutine reserve_all(pool, names)
+        type(name_pool_t), intent(inout) :: pool
+        type(str_t), allocatable, intent(in) :: names(:)
+        integer :: k
+
+        if (.not. allocated(names)) return
+        do k = 1, size(names)
+            call reserve_identifiers(pool, chars(names(k)))
+        end do
+    end subroutine reserve_all
+
+    !> Every identifier in `text`, such as f and vpar in f%vpar.
+    subroutine reserve_identifiers(pool, text)
+        type(name_pool_t), intent(inout) :: pool
+        character(*), intent(in) :: text
+        integer :: first, last
+
+        first = 1
+        do while (first <= len(text))
+            if (.not. identifier_start(text(first:first))) then
+                first = first + 1
+                cycle
+            end if
+            last = first
+            do while (last < len(text))
+                if (.not. identifier_part(text(last + 1:last + 1))) exit
+                last = last + 1
+            end do
+            call pool%reserve(text(first:last))
+            first = last + 1
+        end do
+    contains
+        pure logical function identifier_start(c)
+            character, intent(in) :: c
+            identifier_start = (c >= "a" .and. c <= "z") .or. (c >= "A" .and. c <= "Z")
+        end function identifier_start
+        pure logical function identifier_part(c)
+            character, intent(in) :: c
+            identifier_part = identifier_start(c) .or. (c >= "0" .and. c <= "9") .or. &
+                c == "_"
+        end function identifier_part
+    end subroutine reserve_identifiers
+
+    !> Mnemonic of node `id`, from the names of the temporaries below it and
+    !> the mnemonics of the other subexpressions, which are memoised.
+    recursive function node_stem(a, id, tokens, known) result(stem)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        type(fg_str_t), intent(inout) :: tokens(:)
+        logical, intent(inout) :: known(:)
+        character(:), allocatable :: stem
+        type(fg_str_t), allocatable :: parts(:)
+        integer :: k, exponent
+
+        if (known(id)) then
+            stem = fg_chars(tokens(id))
+            return
+        end if
+        select case (a%kind_of(id))
+        case (NK_INT)
+            stem = mnemonic_number(real(a%num_of(id), dp))
+        case (NK_RAT)
+            stem = mnemonic_number(real(a%num_of(id), dp)/real(a%den_of(id), dp))
+        case (NK_REAL)
+            stem = mnemonic_number(a%real_of(id))
+        case (NK_SYM, NK_CONST)
+            stem = mnemonic_token(chars(a%name_of(id)))
+        case (NK_ADD, NK_MUL, NK_FUNC)
+            allocate (parts(a%nargs_of(id)))
+            do k = 1, size(parts)
+                parts(k) = fg_str(node_stem(a, a%arg_of(id, k), tokens, known))
+            end do
+            select case (a%kind_of(id))
+            case (NK_ADD); stem = mnemonic_sum(parts)
+            case (NK_MUL); stem = mnemonic_product(parts)
+            case default; stem = mnemonic_call(chars(a%name_of(id)), parts)
+            end select
+        case (NK_POW)
+            exponent = a%arg_of(id, 2)
+            stem = node_stem(a, a%arg_of(id, 1), tokens, known)
+            select case (a%kind_of(exponent))
+            case (NK_INT)
+                stem = mnemonic_power(stem, real(a%num_of(exponent), dp), .true.)
+            case (NK_RAT)
+                stem = mnemonic_power(stem, real(a%num_of(exponent), dp)/ &
+                    real(a%den_of(exponent), dp), .true.)
+            case default
+                stem = mnemonic_binary(stem, "pow", node_stem(a, exponent, tokens, &
+                    known), "power")
+            end select
+        case default
+            stem = "c"
+        end select
+        tokens(id) = fg_str(stem)
+        known(id) = .true.
+    end function node_stem
 
     !> recip_of(b) is the node b**(-1) for every base b of a reciprocal power
     !> reachable from the roots, and zero elsewhere.
@@ -773,7 +1311,7 @@ contains
     end function reciprocal_base
 
     recursive subroutine collect(a, id, refs, emitted, res, prefix, level, threshold, &
-            bindings, recip_of, hoist)
+            bindings, recip_of, hoist, always)
         type(arena_t),      intent(in)    :: a
         integer,            intent(in)    :: id
         integer,            intent(in)    :: refs(:)
@@ -784,6 +1322,7 @@ contains
         type(kernel_binding_t), intent(in), optional :: bindings(:)
         integer,            intent(in)    :: recip_of(:)
         logical,            intent(in)    :: hoist
+        integer,            intent(in)    :: always(:)
         integer :: k, reciprocal
 
         if (emitted(id)) return
@@ -792,17 +1331,18 @@ contains
         reciprocal = hoisted_reciprocal(a, id, recip_of)
         if (reciprocal > 0) then
             call collect(a, reciprocal, refs, emitted, res, prefix, level, &
-                threshold, bindings, recip_of, hoist)
+                threshold, bindings, recip_of, hoist, always)
         else if (.not. binding_omits_arguments(a, id, bindings)) then
             do k = 1, a%nargs_of(id)
                 call collect(a, a%arg_of(id, k), refs, emitted, res, prefix, level, &
-                    threshold, bindings, recip_of, hoist)
+                    threshold, bindings, recip_of, hoist, always)
             end do
         end if
 
-        if (refs(id) > 1 .and. worth_naming(a, id, level, threshold, hoist) .and. &
+        if (any(always == id) .or. (refs(id) > 1 .and. &
+            worth_naming(a, id, level, threshold, hoist) .and. &
             .not. unit_times_hoisted(a, id, recip_of) .and. &
-            .not. unhoisted_reciprocal(a, id, recip_of)) then
+            .not. unhoisted_reciprocal(a, id, recip_of))) then
             res%n = res%n + 1
             res%ids(res%n) = id
             res%names(res%n) = str(prefix//chars(str(res%n)))
@@ -932,6 +1472,7 @@ contains
         end if
 
         d = dialect(DIA_FORTRAN)
+        d%rational_literals = .not. spec%exact
         if (spec%precision == PRECISION_REAL32 .or. &
             spec%precision == PRECISION_MIXED) then
             d%real_suffix = str("_real32")
@@ -1214,15 +1755,12 @@ contains
             end if
         end if
 
-        if (len(chars(mapped_spec%temp_prefix)) > 0) then
-            res = cse_analyse(mapped_roots, chars(mapped_spec%temp_prefix), &
-                mapped_spec%cse_level, mapped_spec%remat_threshold, &
-                mapped_spec%bindings, mapped_spec%reciprocal_temporaries)
-        else
-            res = cse_analyse(mapped_roots, "t", mapped_spec%cse_level, &
-                mapped_spec%remat_threshold, mapped_spec%bindings, &
-                mapped_spec%reciprocal_temporaries)
-        end if
+        res = cse_analyse(mapped_roots, "t", mapped_spec%cse_level, &
+            mapped_spec%remat_threshold, mapped_spec%bindings, &
+            mapped_spec%reciprocal_temporaries .or. .not. mapped_spec%exact, &
+            constants_of(mapped_spec))
+        if (.not. mapped_spec%array_temporaries) &
+            call name_temporaries(res, mapped_roots, mapped_spec)
 
         if (has_locals(mapped_spec)) then
             do k = 1, res%n
@@ -1390,11 +1928,13 @@ contains
             end if
         end do
 
-        prefix = chars(mapped_spec%temp_prefix)
-        if (len(prefix) == 0) prefix = "t"
-        res = cse_analyse(mapped_roots, prefix, mapped_spec%cse_level, &
+        res = cse_analyse(mapped_roots, "t", mapped_spec%cse_level, &
             mapped_spec%remat_threshold, mapped_spec%bindings, &
-            mapped_spec%reciprocal_temporaries)
+            mapped_spec%reciprocal_temporaries .or. .not. mapped_spec%exact, &
+            constants_of(mapped_spec))
+        call name_temporaries(res, mapped_roots, mapped_spec, &
+            [fg_str("batch_n"), fg_str("batch_i"), fg_str(name), fg_str(inner), &
+            layout%names])
         do k = 1, res%n
             if (column_name(chars(res%names(k)))) then
                 message = "kernel emitter: temporary prefix collides with batch columns"
@@ -1748,6 +2288,12 @@ contains
             mapped_roots = roots
             do k = 1, size(mapped_roots)
                 mapped_roots(k)%a => mapped_arena
+                if (spec%exact) then
+                    mapped_roots(k) = tidy_numbers(mapped_roots(k))
+                else
+                    mapped_roots(k) = fast_form(mapped_roots(k), &
+                        mapped_spec%constant_ids, mapped_spec%constant_stems)
+                end if
             end do
             allocate (visited(mapped_arena%n_nodes), source=.false.)
             if (has_locals(spec)) then

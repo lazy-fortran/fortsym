@@ -58,7 +58,7 @@ include(FetchContent)
 set(FORTGEN_BUILD_TESTING OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(fortgen
     GIT_REPOSITORY https://github.com/lazy-fortran/fortgen.git
-    GIT_TAG c11d5e851fa21840684f822e7590d83d9147bfdc
+    GIT_TAG 034edfa2652c55ddeeb13ee1a5b1148a6efcaaac
     GIT_SHALLOW FALSE
 )
 FetchContent_MakeAvailable(fortgen)
