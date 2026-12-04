@@ -258,3 +258,12 @@ forward rule for division. The exact folding rewrites (number folding, power
 merging, common factors) are elementary algebra. Native `diff`, `subs` and
 the native simplifier are reused. No third-party implementation or fixture
 was copied.
+
+### Numerical check of kernel rewrites
+
+`src/codegen/fortsym_rewrite_check.f90` is an original local implementation.
+It evaluates an expression before and after the emitter's rewrites in real128
+at fixed probe points and propagates a first-order rounding bound through
+sums, products, powers and functions of one argument, which is elementary
+error analysis. The native arena is reused. No third-party implementation or
+fixture was copied.
