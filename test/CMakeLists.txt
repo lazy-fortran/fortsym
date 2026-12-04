@@ -190,6 +190,7 @@ fortsym_add_test(test_fortsym_wl_f90 codegen/test_fortsym_wl_f90.f90)
 fortsym_add_test(test_fortsym_wl_f90_null codegen/test_fortsym_wl_f90_null.f90)
 fortsym_add_test(test_fortsym_generator_api codegen/test_fortsym_generator_api.f90)
 fortsym_add_test(test_fortsym_chain codegen/test_fortsym_chain.f90)
+fortsym_add_test(test_fortsym_rewrite_check codegen/test_fortsym_rewrite_check.f90)
 if(TEST test_fortsym_chain)
     set_property(TEST test_fortsym_chain APPEND PROPERTY ENVIRONMENT
         "FORTSYM_TEST_COMPILER=${CMAKE_Fortran_COMPILER}")
