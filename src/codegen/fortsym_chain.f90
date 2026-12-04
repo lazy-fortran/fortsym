@@ -39,6 +39,11 @@ module fortsym_chain
 
     public :: chain_t, fold_numbers
 
+    !> Set by fold_numbers(e, roots=.true.) for one call: half powers are
+    !> powers of sqrt(b), and b counts as sqrt(b)**2 in a product that also
+    !> takes sqrt(b).
+    logical, save :: merge_roots = .false.
+
     type :: chain_t
         type(arena_t), pointer :: a => null()
         !> Independent variables of the total derivatives, in index order.
@@ -406,15 +411,25 @@ contains
     !> sum when that removes a division, and 1/(b/c) written as c/b. Products
     !> have no cancellation and a power of a sum is never expanded, so no
     !> rewrite can introduce a difference that cancels.
-    function fold_numbers(e) result(r)
+    !>
+    !> With `roots`, half-integer powers become powers of sqrt(b) and merge
+    !> with the integer powers of b in the same product: b*sqrt(b) is
+    !> sqrt(b)**3, b/sqrt(b) is sqrt(b). The product already takes sqrt(b),
+    !> so this adds no square root of a negative number. It assumes b >= 0
+    !> wherever sqrt(b) is evaluated, as fast arithmetic does.
+    function fold_numbers(e, roots) result(r)
         type(expr_t), intent(in) :: e
+        logical, intent(in), optional :: roots
         type(expr_t) :: r
         integer, allocatable :: memo(:)
 
         r = e
         if (.not. is_valid(e)) return
+        merge_roots = .false.
+        if (present(roots)) merge_roots = roots
         allocate (memo(e%a%size()), source=0)
         r%id = fold_node(e%a, e%id, memo)
+        merge_roots = .false.
     end function fold_numbers
 
     recursive function fold_node(a, id, memo) result(out)
@@ -497,6 +512,12 @@ contains
             base = fold_node(a, a%arg_of(id, 1), memo)
             exponent = fold_node(a, a%arg_of(id, 2), memo)
             call small_number(a, exponent, n, d, exact)
+            if (merge_roots .and. exact .and. d == 2_int64) then
+                ! b**(n/2) as sqrt(b)**n, the form merge_powers combines.
+                base = a%func("sqrt", [base])
+                d = 1_int64
+                exponent = a%int(n)
+            end if
             if (exact .and. d == 1_int64 .and. a%kind_of(base) == NK_POW) then
                 ! (b**m)**n -> b**(m*n) for integers m and n.
                 call base_power(a, base, child, k)
@@ -839,6 +860,10 @@ contains
         do i = 1, size(factors)
             call base_power(a, factors(i), b, p)
             all_bases = [all_bases, b]
+            ! b and sqrt(b) share a base when roots merge.
+            if (merge_roots .and. is_sqrt(a, b)) all_bases = [all_bases, a%arg_of(b, 1)]
+            if (merge_roots .and. .not. is_sqrt(a, b)) &
+                all_bases = [all_bases, a%func("sqrt", [b])]
         end do
         allocate (bases(0), powers(0))
         do i = 1, size(factors)
@@ -859,6 +884,16 @@ contains
             end if
             call add_power(bases, powers, b, p)
         end do
+        if (merge_roots) then
+            ! b**p as sqrt(b)**(2p) next to the sqrt(b) of the same product.
+            do i = 1, size(bases)
+                if (.not. is_sqrt(a, bases(i))) cycle
+                j = findloc(bases, a%arg_of(bases(i), 1), 1)
+                if (j == 0) cycle
+                powers(i) = powers(i) + 2*powers(j)
+                powers(j) = 0
+            end do
+        end if
         if (size(bases) == size(factors) .and. all(powers /= 0)) then
             if (all(powers == [(power_of(a, factors(i)), i=1, size(factors))])) return
         end if
@@ -866,13 +901,32 @@ contains
         allocate (factors(0))
         do i = 1, size(bases)
             if (powers(i) == 0) cycle
-            if (powers(i) == 1) then
+            if (merge_roots .and. is_sqrt(a, bases(i)) .and. mod(powers(i), 2) == 0) then
+                ! sqrt(b)**(2m) is b**m: no square root left to take.
+                if (powers(i) == 2) then
+                    factors = [factors, a%arg_of(bases(i), 1)]
+                else
+                    factors = [factors, a%pow(a%arg_of(bases(i), 1), &
+                        a%int(int(powers(i)/2, int64)))]
+                end if
+            else if (powers(i) == 1) then
                 factors = [factors, bases(i)]
             else
                 factors = [factors, a%pow(bases(i), a%int(int(powers(i), int64)))]
             end if
         end do
     end subroutine merge_powers
+
+    !> Whether `id` is sqrt(b).
+    logical function is_sqrt(a, id)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+
+        is_sqrt = .false.
+        if (a%kind_of(id) /= NK_FUNC) return
+        if (a%nargs_of(id) /= 1) return
+        is_sqrt = chars(a%name_of(id)) == "sqrt"
+    end function is_sqrt
 
     subroutine add_power(bases, powers, base, power)
         integer, allocatable, intent(inout) :: bases(:), powers(:)

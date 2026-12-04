@@ -81,6 +81,7 @@ program test_fortsym_kernel
     call test_snippet_mode()
     call test_temporary_names_avoid_arguments()
     call test_fast_form_is_default()
+    call test_fast_form_merges_roots()
     call test_generated_kernel_compiles_and_agrees()
     call test_applied_function_bindings()
     call test_bound_function_arguments_omitted()
@@ -1915,6 +1916,102 @@ contains
             index(code, "(-3.0_dp/2.0_dp)") > 0)
 
     end subroutine test_fast_form_is_default
+
+    !> d/dy of x/(4*pi*y*sqrt(y)) is -3*x/(8*pi)*y**(-5/2). The fast kernel
+    !> merges y and sqrt(y) into one power of 1/sqrt(y), multiplies by a
+    !> named positive constant, uses every temporary it declares, and
+    !> agrees with the closed form when compiled.
+    subroutine test_fast_form_merges_roots()
+        type(arena_t), target :: a
+        type(expr_t) :: roots(1)
+        character(:), allocatable :: code, names
+        integer :: unit, ios, stat, k, first, last
+        real(dp) :: got, want, xv, yv
+        logical :: agreed, used
+
+        call a%init()
+        roots(1) = diff(parsed(a, "x/(4*pi*y*sqrt(y))"), sym(a, "y"))
+        code = chars(emit_kernel(roots, spec_for("k", XY_ARGS, R_OUT)))
+        call ok("merged roots take one square root", count_substring(code, "sqrt(") == 1)
+        call ok("merged roots divide only once", count_substring(code, "/") == 1)
+        call ok("merged roots fold pi into one constant", count_word(code, "pi") == 0)
+        first = index(code, "real(dp) :: ", back=.true.) + len("real(dp) :: ")
+        last = first + index(code(first:), new_line("a")) - 2
+        names = code(first:last)//","
+        used = .true.
+        do while (len(names) > 1)
+            k = index(names, ",")
+            if (count_word(code, trim(adjustl(names(:k - 1)))) < 3) then
+                used = .false.
+                print *, "   unused temporary ", trim(adjustl(names(:k - 1)))
+            end if
+            names = names(k + 1:)
+        end do
+        call ok("merged roots use every temporary", used)
+
+        open (newunit=unit, file="./fortsym_roots_kernel.f90", &
+            status="replace", action="write", iostat=ios)
+        if (ios /= 0) then
+            call ok("merged-roots kernel written", .false.)
+            return
+        end if
+        write (unit, "(a)") code
+        write (unit, "(a)") "program drive"
+        write (unit, "(a)") "  use, intrinsic :: iso_fortran_env, only: dp => real64"
+        write (unit, "(a)") "  implicit none"
+        write (unit, "(a)") "  real(dp) :: r"
+        write (unit, "(a)") "  integer :: i"
+        write (unit, "(a)") "  do i = 1, 5"
+        write (unit, "(a)") "    call k(0.3_dp*i - 1.0_dp, 0.7_dp*i, r)"
+        write (unit, "(a)") "    write(*,'(es24.16)') r"
+        write (unit, "(a)") "  end do"
+        write (unit, "(a)") "end program drive"
+        close (unit)
+        call execute_command_line("gfortran -o ./fortsym_roots_kernel "// &
+            "./fortsym_roots_kernel.f90 > ./fortsym_roots_kernel.log 2>&1", &
+            wait=.true., exitstat=stat)
+        call ok("merged-roots kernel compiles", stat == 0)
+        if (stat /= 0) return
+        call execute_command_line("./fortsym_roots_kernel > ./fortsym_roots_kernel.out", &
+            wait=.true., exitstat=stat)
+        open (newunit=unit, file="./fortsym_roots_kernel.out", status="old", &
+            action="read", iostat=ios)
+        agreed = stat == 0 .and. ios == 0
+        do k = 1, 5
+            if (.not. agreed) exit
+            read (unit, *, iostat=ios) got
+            xv = 0.3_dp*k - 1.0_dp
+            yv = 0.7_dp*k
+            want = -3*xv/(8*acos(-1.0_dp))*yv**(-2.5_dp)
+            agreed = ios == 0 .and. abs(got - want) <= 1.0e-14_dp*abs(want)
+        end do
+        if (ios == 0) close (unit)
+        call ok("merged-roots kernel agrees with the closed form", agreed)
+    end subroutine test_fast_form_merges_roots
+
+    !> Occurrences of `word` in `text` as a whole identifier.
+    integer function count_word(text, word) result(n)
+        character(*), intent(in) :: text, word
+        integer :: at, from
+        character(*), parameter :: ID = &
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+
+        n = 0
+        from = 1
+        do
+            at = index(text(from:), word)
+            if (at == 0) exit
+            at = from + at - 1
+            from = at + len(word)
+            if (at > 1) then
+                if (index(ID, text(at - 1:at - 1)) > 0) cycle
+            end if
+            if (from <= len(text)) then
+                if (index(ID, text(from:from)) > 0) cycle
+            end if
+            n = n + 1
+        end do
+    end function count_word
 
     !> A temporary is named after its value, and an argument that already
     !> has that name keeps it.

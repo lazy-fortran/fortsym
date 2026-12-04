@@ -644,7 +644,7 @@ contains
         integer, allocatable :: memo(:), free_known(:)
 
         if (.not. allocated(constant_ids)) allocate (constant_ids(0), constant_stems(0))
-        r = tidy_numbers(fold_numbers(tidy_numbers(e)))
+        r = tidy_numbers(fold_numbers(tidy_numbers(e), roots=.true.))
         allocate (memo(r%a%size()), source=0)
         allocate (free_known(r%a%size()), source=0)
         r%id = fast_node(r%a, r%id, memo, constant_ids, constant_stems, free_known)
@@ -681,9 +681,14 @@ contains
                     out = a%func("sqrt", [base])
                     if (a%num_of(exponent) /= 1_int64) &
                         out = a%pow(out, a%int(a%num_of(exponent)))
-                else if (a%kind_of(exponent) == NK_INT .and. a%kind_of(base) == NK_MUL) then
-                    out = numbers_out_of_power(a, base, exponent)
-                    if (out == 0) out = a%pow(base, exponent)
+                else if (a%kind_of(exponent) == NK_INT .and. &
+                        a%kind_of(a%arg_of(id, 1)) == NK_MUL) then
+                    out = constants_out_of_power(a, a%arg_of(id, 1), exponent, free_known)
+                    if (out /= 0) then
+                        out = fast_node(a, out, memo, constant_ids, constant_stems, free_known)
+                    else
+                        out = a%pow(base, exponent)
+                    end if
                 else if (base /= a%arg_of(id, 1)) then
                     out = a%pow(base, exponent)
                 end if
@@ -737,11 +742,28 @@ contains
         type(str_t), allocatable, intent(inout) :: constant_stems(:)
         integer :: out
 
+        character(:), allocatable :: stem
+        logical :: negative
+
         out = number_node(a, id)
         if (a%kind_of(out) /= NK_REAL .or. a%kind_of(id) == NK_REAL) return
-        if (any(constant_ids == out)) return
-        constant_ids = [constant_ids, out]
-        constant_stems = [constant_stems, str(constant_stem(a, id))]
+        ! The name holds the magnitude: the printer takes the sign of a
+        ! negative factor out and would print a new literal for the rest.
+        negative = a%real_of(out) < 0.0_dp
+        stem = constant_stem(a, id)
+        if (negative) then
+            out = a%real(-a%real_of(out))
+            if (stem(1:min(4, len(stem))) == "neg_") then
+                stem = stem(5:)
+            else
+                stem = "neg_"//stem
+            end if
+        end if
+        if (.not. any(constant_ids == out)) then
+            constant_ids = [constant_ids, out]
+            constant_stems = [constant_stems, str(stem)]
+        end if
+        if (negative) out = a%mul([a%int(-1_int64), out])
     end function constant_node
 
     function constants_of(spec) result(ids)
@@ -964,32 +986,30 @@ contains
         end select
     end function exact_reals
 
-    !> (c*rest)**n as c**n * rest**n for the exact numbers c of the product,
-    !> zero when the product has none.
-    function numbers_out_of_power(a, product, exponent) result(out)
-        type(arena_t), intent(inout) :: a
+    !> (c*rest)**n as c**n * rest**n for the symbol-free factors c of the
+    !> product, zero when it has none or nothing else. c**n then becomes one
+    !> number, so x/(4*pi*y) multiplies by 1/(4*pi) instead of dividing.
+    function constants_out_of_power(a, product, exponent, free_known) result(out)
+        type(arena_t), intent(inout), target :: a
         integer, intent(in) :: product, exponent
-        integer :: out, k, kind
-        integer, allocatable :: numbers(:), rest(:)
+        integer, intent(inout) :: free_known(:)
+        integer :: out, k
+        integer, allocatable :: constants(:), rest(:)
 
         out = 0
-        allocate (numbers(0), rest(0))
+        allocate (constants(0), rest(0))
         do k = 1, a%nargs_of(product)
-            kind = a%kind_of(a%arg_of(product, k))
-            if (kind == NK_INT .or. kind == NK_RAT .or. kind == NK_BIG_INT .or. &
-                kind == NK_BIG_RAT) then
-                numbers = [numbers, a%pow(a%arg_of(product, k), exponent)]
+            if (symbol_free(a, a%arg_of(product, k), free_known)) then
+                constants = [constants, a%arg_of(product, k)]
             else
                 rest = [rest, a%arg_of(product, k)]
             end if
         end do
-        if (size(numbers) == 0 .or. size(rest) == 0) return
-        if (size(rest) == 1) then
-            out = a%mul([numbers, a%pow(rest(1), exponent)])
-        else
-            out = a%mul([numbers, a%pow(a%mul(rest), exponent)])
-        end if
-    end function numbers_out_of_power
+        if (size(constants) == 0 .or. size(rest) == 0) return
+        if (size(constants) > 1) constants = [a%mul(constants)]
+        if (size(rest) > 1) rest = [a%mul(rest)]
+        out = a%mul([a%pow(constants(1), exponent), a%pow(rest(1), exponent)])
+    end function constants_out_of_power
 
     !> Name every temporary after the expression it holds (fortgen_mnemonic):
     !> x*y is x_y, sin(x*y) is sin_x_y. Names avoid the arguments, outputs,
