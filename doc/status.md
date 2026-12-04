@@ -9,7 +9,7 @@ symbolic identities, derivative products, parsing and generated kernels.
 Independent oracles include algebraic reconstruction, analytic values,
 finite differences, adjoint identities and compilation of generated source.
 Optional tests compare overlapping operations with SymPy and Mathics in
-separate processes. The build instructions in [building.md](building.md)
+separate processes. The [build instructions](../docs/guide/developer/building.md)
 describe the dependency configurations these checks require.
 
 The [scalar derivation API](derivation-api.md) records and exports its stated

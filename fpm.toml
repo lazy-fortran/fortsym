@@ -42,3 +42,22 @@ role = "test-fixture"
 [[extra.fo.inputs]]
 path = "scripts/audit_consumer_requirements.py"
 role = "test-fixture"
+
+# Documentation site, built by `fo doc` with fdoc. The examples run first and
+# write their output and figures to build/doc-media.
+[extra.fdoc]
+project = "fortsym"
+summary = "Computer algebra for Fortran: derive, verify and generate kernels"
+project_github = "https://github.com/lazy-fortran/fortsym"
+src_dir = ["./src"]
+exclude_dir = ["./src/generated"]
+page_dir = "./docs/guide"
+front_page_file = "docs/front.md"
+media_dir = "./build/doc-media"
+output_dir = "./build/doc"
+display = ["public"]
+source = false
+graph = false
+
+[extra.fo.doc]
+examples = ["doc_quickstart", "doc_derivatives", "doc_zero_test", "doc_codegen", "doc_plot"]

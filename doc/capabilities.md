@@ -107,7 +107,7 @@ movement. Further options:
 - ordered output dependencies, where a later output may read an earlier one;
 - `array_temporaries` to keep thousands of CSE temporaries in one local array;
 - CPU precision variants (fp64, fp32, fp16, bf16 storage) from one source, see
-  [precision](../docs/precision.md);
+  [precision](../docs/guide/user/precision.md);
 - CUDA batch kernels with structure-of-arrays storage via
   `emit_cuda_batch_ir`.
 

@@ -1713,7 +1713,7 @@ contains
         yes = index <= n .and. p%src(index:index) == ")"
     end function empty_parentheses
 
-    !> Trailing [[...]] and [...] groups after a primary.
+    !> Trailing `[[...]]` and `[...]` groups after a primary.
     recursive function parse_postfix(p, a, d, base) result(e)
         type(parser_t),        intent(inout) :: p
         type(arena_t), target, intent(inout) :: a
