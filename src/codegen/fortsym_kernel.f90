@@ -20,6 +20,7 @@ module fortsym_kernel
     use fortsym_expr, only: expr_t, operator(**)
     use fortsym_diff, only: tidy_numbers
     use fortsym_chain, only: fold_numbers
+    use fortsym_rewrite_check, only: check_rewrite
     use fortsym_eval, only: binding_t, eval_expr
     use fortsym_exact, only: exact_to_real
     use fortsym_dialect, only: dialect_t, dialect, DIA_FORTRAN, fn_spelling, &
@@ -199,6 +200,11 @@ module fortsym_kernel
         !> like terms and powers merged, common factors taken out of sums,
         !> half-integer powers as sqrt, and shared reciprocals multiplied.
         logical                  :: exact = .false.
+        !> Evaluate every output before and after the rewrites at a few
+        !> points in real128 (fortsym_rewrite_check) and refuse to emit a
+        !> kernel whose value they changed beyond rounding. It costs
+        !> generation time only.
+        logical                  :: check_rewrites = .true.
         !> Literals the fast form computed from expressions without symbols,
         !> with the mnemonics of those expressions. Each becomes a named
         !> temporary, two_over_pi = 0.6366197723675814_dp, which the compiler
@@ -2298,6 +2304,19 @@ contains
             symbol_name(symbol_length:symbol_length) == ")"
     end function symbol_matches_argument
 
+    !> Name of output k for messages, its index when the spec has no names.
+    function output_label(spec, k) result(label)
+        type(kernel_spec_t), intent(in) :: spec
+        integer, intent(in) :: k
+        character(:), allocatable :: label
+        character(12) :: index_text
+
+        write (index_text, '(i0)') k
+        label = trim(index_text)
+        if (.not. allocated(spec%outputs)) return
+        if (k <= size(spec%outputs)) label = trim(chars(spec%outputs(k)))
+    end function output_label
+
     subroutine prepare_fortran_kernel(roots, spec, mapped_arena, mapped_roots, &
             mapped_spec, original_names, emitted_names, changed_names, ok, message)
         type(expr_t), intent(in) :: roots(:)
@@ -2313,7 +2332,7 @@ contains
         integer :: k, n_args, n_outputs
         type(str_t), allocatable :: output_targets(:), mapped_targets(:), check_names(:)
         logical, allocatable :: visited(:)
-        logical :: map_ok
+        logical :: map_ok, same
 
         ok = .false.
         message = ""
@@ -2367,6 +2386,11 @@ contains
                 else
                     mapped_roots(k) = fast_form(mapped_roots(k), &
                         mapped_spec%constant_ids, mapped_spec%constant_stems)
+                end if
+                if (spec%check_rewrites) then
+                    call check_rewrite(roots(k), mapped_roots(k), output_label(spec, k), &
+                        same, message)
+                    if (.not. same) return
                 end if
             end do
             allocate (visited(mapped_arena%n_nodes), source=.false.)
