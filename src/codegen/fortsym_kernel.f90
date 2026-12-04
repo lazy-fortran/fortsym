@@ -904,7 +904,9 @@ contains
         e%id = id
         e%generation = a%generation_value()
         ! Exact numbers are combined exactly and rounded once, so that
-        ! 10**400/(10**400 + 1) is 1.0 rather than inf/inf.
+        ! 10**400/(10**400 + 1) is 1.0 rather than inf/inf, and 3.0/5.0 is the
+        ! binary64 number nearest 3/5 rather than 3.0*(1/5.0).
+        e%id = exact_reals(a, id)
         e = tidy_numbers(e)
         select case (a%kind_of(e%id))
         case (NK_INT, NK_RAT)
@@ -921,6 +923,46 @@ contains
             out = a%real(value)
         end if
     end function number_node
+
+    !> `id` with every real m/2**k of machine size, such as 3.0 or 0.5,
+    !> replaced by the exact rational of the same value.
+    recursive function exact_reals(a, id) result(out)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: id
+        integer :: out, k
+        integer, allocatable :: args(:)
+        real(dp) :: scaled
+
+        out = id
+        select case (a%kind_of(id))
+        case (NK_REAL)
+            scaled = a%real_of(id)
+            ! A zero keeps its sign as a real.
+            if (.not. ieee_is_finite(scaled) .or. scaled == 0.0_dp) return
+            do k = 0, 61
+                if (abs(scaled) >= 2.0_dp**62) return
+                if (scaled == aint(scaled)) then
+                    out = a%rat(int(scaled, int64), 2_int64**k)
+                    return
+                end if
+                scaled = 2*scaled
+            end do
+        case (NK_ADD, NK_MUL, NK_POW)
+            allocate (args(a%nargs_of(id)))
+            do k = 1, size(args)
+                args(k) = exact_reals(a, a%arg_of(id, k))
+            end do
+            if (all(args == [(a%arg_of(id, k), k = 1, size(args))])) return
+            select case (a%kind_of(id))
+            case (NK_ADD)
+                out = a%add(args)
+            case (NK_MUL)
+                out = a%mul(args)
+            case default
+                out = a%pow(args(1), args(2))
+            end select
+        end select
+    end function exact_reals
 
     !> (c*rest)**n as c**n * rest**n for the exact numbers c of the product,
     !> zero when the product has none.
