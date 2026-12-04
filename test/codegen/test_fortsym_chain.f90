@@ -23,6 +23,7 @@ program test_fortsym_chain
     call test_quotient_reuses_its_value()
     call test_exact_zero_is_proved()
     call test_folding_keeps_differences()
+    call test_folding_keeps_values()
     call test_chain_costs_less_than_expansion()
     call test_locals_and_inout_kernel()
 
@@ -188,6 +189,47 @@ contains
         folded = fold_numbers((1/x + 1)*(1/x + 2)*x)
         call check("a factor absorbed by one of two sums folds", is_valid(folded))
     end subroutine test_folding_keeps_differences
+
+    !> y*p*(a/(y*p) + b*p/(y*p)**2) is a + b/y. Distributing y folds the sum
+    !> into the product (a + b/y)/p, which must not then take p like a sum.
+    subroutine test_folding_keeps_values()
+        type(arena_t), target :: arena
+        type(expr_t) :: v(4), e
+        type(binding_t) :: points(3)
+        integer :: k, j
+
+        call arena%init()
+        v = [sym(arena, "y"), sym(arena, "p"), sym(arena, "a"), sym(arena, "b")]
+        do j = 1, 3
+            points(j)%names = [str("y"), str("p"), str("a"), str("b")]
+            points(j)%values = [(0.5_dp + modulo(0.37_dp*j*k + 0.11_dp*k*k, 1.5_dp), &
+                                 k=1, 4)]
+            points(j)%n = 4
+        end do
+        e = v(1)*v(2)*(v(3)/(v(1)*v(2)) + v(4)*v(2)/(v(1)*v(2))**2)
+        call check("a factor distributed after its sum became a product", &
+                   same_value(e, fold_numbers(e), points))
+    end subroutine test_folding_keeps_values
+
+    logical function same_value(e, f, points)
+        type(expr_t), intent(in) :: e, f
+        type(binding_t), intent(in) :: points(:)
+        real(dp) :: ve, vf
+        logical :: de, df
+        integer :: j
+
+        same_value = .true.
+        do j = 1, size(points)
+            ve = eval_expr(e, points(j), de)
+            vf = eval_expr(f, points(j), df)
+            if (.not. de) cycle
+            if (.not. df) then
+                same_value = .false.
+            else if (abs(ve - vf) > 1.0e-10_dp*max(1.0_dp, abs(ve))) then
+                same_value = .false.
+            end if
+        end do
+    end function same_value
 
     !> The Hessian of H = v**2/2 + mu*B with v = (p - A)/h through the chain
     !> must cost fewer operations than direct differentiation of the expanded
