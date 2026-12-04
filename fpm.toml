@@ -60,4 +60,5 @@ source = false
 graph = false
 
 [extra.fo.doc]
-examples = ["doc_quickstart", "doc_derivatives", "doc_zero_test", "doc_codegen", "doc_plot"]
+examples = ["doc_quickstart", "doc_derivatives", "doc_zero_test", "doc_codegen",
+    "doc_codegen_coulomb", "doc_plot"]
