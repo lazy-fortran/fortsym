@@ -35,10 +35,11 @@ $(\dot{\mathbf{d}}, \dot g)$:
 {!example/doc_codegen_coulomb.f90!}
 ```
 
-Each temporary is named after the value it holds. The sum of squares is
-`norm_sq_dx_dy_dz`, its square root `norm_dx_dy_dz` and the shared reciprocal
-power `inv_norm_dx_dy_dz_cube`. The derivative kernel takes the square root
-once and multiplies by shared reciprocals instead of calling `pow`:
+Each temporary is named after the value it holds: `norm_dx_dy_dz` is the
+square root of the sum of squares, `inv_norm_dx_dy_dz` its reciprocal and
+`inv_norm_dx_dy_dz_cube` the shared reciprocal power. The derivative kernel
+takes the square root once, divides once and merges the powers of the sum
+of squares and of its square root into powers of `inv_norm_dx_dy_dz`:
 
 ```fortran
 {!build/doc-media/doc_codegen_coulomb.txt!}
