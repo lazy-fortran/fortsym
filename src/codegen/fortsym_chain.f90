@@ -488,6 +488,12 @@ contains
             if (kind == NK_MUL) then
                 call merge_powers(a, kept)
                 call cancel_into_sums(a, kept, memo)
+                if (any([(a%kind_of(kept(j)) == NK_MUL, j=1, size(kept))])) then
+                    ! A sum that took a factor may have folded into a
+                    ! product whose powers merge with the remaining factors.
+                    kept = spliced_factors(a, kept)
+                    call merge_powers(a, kept)
+                end if
             end if
             if (kind == NK_MUL .and. cn == 0_int64) then
                 out = a%int(0_int64)
@@ -763,6 +769,9 @@ contains
             if (a%kind_of(factors(i)) /= NK_ADD) cycle
             sum_id = factors(i)
             do j = 1, size(factors)
+                ! A sum that folded into a product has no terms left to
+                ! take the factor.
+                if (a%kind_of(sum_id) /= NK_ADD) exit
                 if (j == i .or. factors(j) < 0) cycle
                 call base_power(a, factors(j), b, p)
                 if (p <= 0 .or. a%kind_of(b) == NK_ADD) cycle
@@ -787,6 +796,23 @@ contains
         end do
         factors = pack(factors, factors > 0)
     end subroutine cancel_into_sums
+
+    !> The factors of a product with every nested product spliced in.
+    function spliced_factors(a, factors) result(out)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: factors(:)
+        integer, allocatable :: out(:)
+        integer :: i, k
+
+        allocate (out(0))
+        do i = 1, size(factors)
+            if (a%kind_of(factors(i)) == NK_MUL) then
+                out = [out, (a%arg_of(factors(i), k), k=1, a%nargs_of(factors(i)))]
+            else
+                out = [out, factors(i)]
+            end if
+        end do
+    end function spliced_factors
 
     !> Integer power of base b in a term, zero if absent.
     subroutine term_power(a, term, b, power)
