@@ -37,9 +37,8 @@ $(\dot{\mathbf{d}}, \dot g)$:
 
 Each temporary is named after the value it holds. The sum of squares is
 `norm_sq_dx_dy_dz`, its square root `norm_dx_dy_dz` and the shared reciprocal
-power `inv_norm_dx_dy_dz_cube`. The derivative kernel takes one square root and
-one division, and writes $|\mathbf{d}|^{-5}$ as a product of reciprocals rather
-than a call to `pow`:
+power `inv_norm_dx_dy_dz_cube`. The derivative kernel takes the square root
+once and multiplies by shared reciprocals instead of calling `pow`:
 
 ```fortran
 {!build/doc-media/doc_codegen_coulomb.txt!}
