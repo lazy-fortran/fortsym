@@ -16,7 +16,7 @@ module fortsym_diff
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_REAL, NK_SYM, &
         NK_CONST, NK_ADD, NK_MUL, NK_POW, NK_FUNC, NK_BIG_INT, NK_BIG_RAT, &
         NK_ALGEBRAIC
-    use fortsym_exact, only: exact_sub
+    use fortsym_exact, only: exact_sub, exact_add, exact_mul, exact_pow
     use fortsym_expr, only: expr_t, sym, num, exact, func, partial, is_valid, &
         besselj, besseli, besselk, legendrep, legendreq, elliptic_k, elliptic_e, &
         operator(+), operator(-), operator(*), operator(/), operator(**), &
@@ -25,12 +25,20 @@ module fortsym_diff
     implicit none
     private
 
-    public :: diff, diff_n, partial_derivative
+    public :: diff, diff_n, partial_derivative, reduced_exponent, tidy_numbers
 
 contains
 
-    !> Derivative of `e` with respect to the symbol `v`.
-    recursive function diff(e, v) result(d)
+    !> Derivative of `e` with respect to the symbol `v`, with its exact
+    !> numbers multiplied out.
+    function diff(e, v) result(d)
+        type(expr_t), intent(in) :: e, v
+        type(expr_t)             :: d
+
+        d = tidy_numbers(diff_node(e, v))
+    end function diff
+
+    recursive function diff_node(e, v) result(d)
         type(expr_t), intent(in) :: e, v
         type(expr_t)             :: d
         type(arena_t), pointer :: a
@@ -58,7 +66,7 @@ contains
         case (NK_ADD)
             d = num(a, 0)
             do k = 1, e%nargs()
-                term = diff(e%arg(k), v)
+                term = diff_node(e%arg(k), v)
                 if (is_zero(term)) cycle
                 if (is_zero(d)) then
                     d = term
@@ -79,7 +87,7 @@ contains
         case default
             d = num(a, 0)
         end select
-    end function diff
+    end function diff_node
 
     !> Product rule over an n-ary product: sum over each factor of its
     !> derivative times the others.
@@ -93,7 +101,7 @@ contains
         d = num(e%a, 0)
 
         do i = 1, n
-            term = diff(e%arg(i), v)
+            term = diff_node(e%arg(i), v)
             if (is_zero(term)) cycle
             do j = 1, n
                 if (j == i) cycle
@@ -122,9 +130,7 @@ contains
     recursive function diff_power(e, v) result(d)
         type(expr_t), intent(in) :: e, v
         type(expr_t)             :: d
-        type(expr_t) :: base, expo, dbase, dexpo, reduced_expo
-        type(str_t) :: reduced_text
-        logical :: reduced_ok
+        type(expr_t) :: base, expo, dbase, dexpo
 
         base = e%arg(1)
         expo = e%arg(2)
@@ -132,26 +138,19 @@ contains
             d = num(e%a, 0)
             return
         end if
-        dbase = diff(base, v)
+        dbase = diff_node(base, v)
         if (is_one(expo)) then
             d = dbase
             return
         end if
-        dexpo = diff(expo, v)
+        dexpo = diff_node(expo, v)
 
         if (is_zero(dexpo)) then
             if (is_zero(dbase)) then
                 d = num(e%a, 0)
                 return
             end if
-            reduced_expo = expo - 1
-            select case (expo%kind())
-            case (NK_INT, NK_RAT, NK_BIG_INT, NK_BIG_RAT)
-                reduced_text = exact_sub(chars(expo%a%exact_text_of(expo%id)), &
-                    "1", reduced_ok)
-                if (reduced_ok) reduced_expo = exact(e%a, chars(reduced_text))
-            end select
-            d = expo*base**reduced_expo*dbase
+            d = expo*base**reduced_exponent(expo)*dbase
             return
         end if
 
@@ -185,7 +184,7 @@ contains
         if (name == "List") then
             allocate (list_args(e%nargs()))
             do k = 1, e%nargs()
-                list_args(k) = diff(e%arg(k), v)
+                list_args(k) = diff_node(e%arg(k), v)
             end do
             d = func("List", list_args)
             return
@@ -206,8 +205,8 @@ contains
 
         if (name == "If" .and. e%nargs() == 3) then
             three_args(1) = e%arg(1)
-            three_args(2) = diff(e%arg(2), v)
-            three_args(3) = diff(e%arg(3), v)
+            three_args(2) = diff_node(e%arg(2), v)
+            three_args(3) = diff_node(e%arg(3), v)
             d = func("If", three_args)
             return
         end if
@@ -216,7 +215,7 @@ contains
             first_arg = order + 2
             d = num(a, 0)
             do k = first_arg, e%nargs()
-                dx = diff(e%arg(k), v)
+                dx = diff_node(e%arg(k), v)
                 if (is_zero(dx)) cycle
                 term = partial_derivative(e, k - first_arg + 1)
                 if (.not. is_one(dx)) term = term*dx
@@ -233,7 +232,7 @@ contains
         ! its operand preserves that operator instead of manufacturing an
         ! opaque applied-function name.
         if (name == "partial" .and. e%nargs() == 2) then
-            d = partial(diff(e%arg(1), v), e%arg(2))
+            d = partial(diff_node(e%arg(1), v), e%arg(2))
             return
         end if
 
@@ -244,7 +243,7 @@ contains
         ! https://dlmf.nist.gov/10.6.E1
         if (name == "besselj") then
             x = e%arg(2)
-            dx = diff(x, v)
+            dx = diff_node(x, v)
             if (is_zero(dx)) then
                 d = num(a, 0)
                 return
@@ -257,7 +256,7 @@ contains
         !   d I_n(x)/dx = (I_(n-1)(x) + I_(n+1)(x))/2.
         if (name == "besseli") then
             x = e%arg(2)
-            dx = diff(x, v)
+            dx = diff_node(x, v)
             if (is_zero(dx)) then
                 d = num(a, 0)
                 return
@@ -270,7 +269,7 @@ contains
         !   d K_n(x)/dx = -(K_(n-1)(x) + K_(n+1)(x))/2.
         if (name == "besselk") then
             x = e%arg(2)
-            dx = diff(x, v)
+            dx = diff_node(x, v)
             if (is_zero(dx)) then
                 d = num(a, 0)
                 return
@@ -286,7 +285,7 @@ contains
         ! https://dlmf.nist.gov/19.4.E1
         if (name == "elliptic_k" .or. name == "elliptic_e") then
             x = e%arg(1)
-            dx = diff(x, v)
+            dx = diff_node(x, v)
             if (is_zero(dx)) then
                 d = num(a, 0)
                 return
@@ -303,7 +302,7 @@ contains
         ! the head of order n (fortnum ellip_k_log_a, ellip_k_log_b).
         if (name == "elliptic_k_log_a" .or. name == "elliptic_k_log_b") then
             x = e%arg(2)
-            dx = diff(x, v)
+            dx = diff_node(x, v)
             if (is_zero(dx)) then
                 d = num(a, 0)
                 return
@@ -322,7 +321,7 @@ contains
         ! Both Hobson P and Q satisfy the same relation in its regular range.
         if (name == "legendrep" .or. name == "legendreq") then
             x = e%arg(3)
-            dx = diff(x, v)
+            dx = diff_node(x, v)
             if (is_zero(dx)) then
                 d = num(a, 0)
                 return
@@ -338,7 +337,7 @@ contains
         end if
 
         x = e%arg(1)
-        dx = diff(x, v)
+        dx = diff_node(x, v)
 
         if (e%nargs() == 1) then
             if (is_zero(dx)) then
@@ -351,7 +350,7 @@ contains
         ! argument order is (y, x).
         if (name == "atan2") then
             y = e%arg(2)
-            dy = diff(y, v)
+            dy = diff_node(y, v)
             denom = x*x + y*y
             d = (dx*y - x*dy)/denom
             return
@@ -397,7 +396,7 @@ contains
             ! opaque applications with a canonical, sorted multi-index.
             d = num(a, 0)
             do k = 1, e%nargs()
-                dx = diff(e%arg(k), v)
+                dx = diff_node(e%arg(k), v)
                 if (is_zero(dx)) cycle
                 term = partial_derivative(e, k)
                 if (.not. is_one(dx)) term = term*dx
@@ -448,7 +447,7 @@ contains
                 d = e
                 return
             end if
-            pair_args(1) = diff(pair%arg(1), v)
+            pair_args(1) = diff_node(pair%arg(1), v)
             pair_args(2) = pair%arg(2)
             output(k) = func("List", pair_args)
         end do
@@ -457,7 +456,7 @@ contains
         piecewise_args(1) = func("List", output)
         if (e%nargs() >= 2) then
             default_value = e%arg(2)
-            piecewise_args(2) = diff(default_value, v)
+            piecewise_args(2) = diff_node(default_value, v)
         else
             piecewise_args(2) = num(e%a, 0)
         end if
@@ -569,6 +568,150 @@ contains
         if (e%a%kind_of(e%id) == NK_INT) yes = e%a%num_of(e%id) == 0_int64
     end function is_zero
 
+    !> `e` with the exact numbers of every sum and product combined into one
+    !> coefficient, unit coefficients dropped and numeric integer powers
+    !> evaluated: 2*x*1*2 becomes 4*x and x**(3 - 1) becomes x**2. Every
+    !> rewrite is exact for all inputs, infinities and nan included, so a
+    !> zero coefficient stays a factor.
+    function tidy_numbers(e) result(r)
+        type(expr_t), intent(in) :: e
+        type(expr_t) :: r
+        integer, allocatable :: memo(:)
+
+        r = e
+        if (.not. is_valid(e)) return
+        allocate (memo(e%a%size()), source=0)
+        r%id = tidy_node(e%a, e%id, memo)
+    end function tidy_numbers
+
+    recursive function tidy_node(a, id, memo) result(out)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: id
+        integer, intent(inout) :: memo(:)
+        integer :: out, k, kind, child, coefficient
+        integer, allocatable :: kept(:), args(:)
+        type(str_t) :: value
+        logical :: ok, numeric, changed
+
+        if (id <= size(memo)) then
+            if (memo(id) > 0) then
+                out = memo(id)
+                return
+            end if
+        end if
+        out = id
+        kind = a%kind_of(id)
+        select case (kind)
+        case (NK_ADD, NK_MUL)
+            allocate (kept(0))
+            numeric = .false.
+            changed = .false.
+            do k = 1, a%nargs_of(id)
+                child = tidy_node(a, a%arg_of(id, k), memo)
+                if (child /= a%arg_of(id, k)) changed = .true.
+                if (.not. is_exact_kind(a%kind_of(child))) then
+                    kept = [kept, child]
+                    cycle
+                end if
+                if (.not. numeric) then
+                    value = a%exact_text_of(child)
+                    numeric = .true.
+                    cycle
+                end if
+                changed = .true.
+                if (kind == NK_ADD) then
+                    value = exact_add(chars(value), chars(a%exact_text_of(child)), ok)
+                else
+                    value = exact_mul(chars(value), chars(a%exact_text_of(child)), ok)
+                end if
+                if (.not. ok) then
+                    out = id
+                    call remember()
+                    return
+                end if
+            end do
+            if (numeric) then
+                coefficient = a%exact(chars(value), ok)
+                if (.not. ok) then
+                    out = id
+                    call remember()
+                    return
+                end if
+                if (kind == NK_MUL .and. chars(value) == "1") then
+                    changed = .true.
+                else if (kind == NK_ADD .and. chars(value) == "0") then
+                    changed = .true.
+                else
+                    kept = [coefficient, kept]
+                end if
+            end if
+            if (.not. changed) then
+                out = id
+            else if (size(kept) == 0) then
+                out = a%int(merge(1_int64, 0_int64, kind == NK_MUL))
+            else if (size(kept) == 1) then
+                out = kept(1)
+            else if (kind == NK_ADD) then
+                out = a%add(kept)
+            else
+                out = a%mul(kept)
+            end if
+        case (NK_POW)
+            child = tidy_node(a, a%arg_of(id, 1), memo)
+            k = tidy_node(a, a%arg_of(id, 2), memo)
+            out = id
+            if (is_exact_kind(a%kind_of(child)) .and. a%kind_of(k) == NK_INT) then
+                if (abs(a%num_of(k)) <= 64_int64 .and. &
+                    chars(a%exact_text_of(child)) /= "0") then
+                    value = exact_pow(chars(a%exact_text_of(child)), a%num_of(k), ok)
+                    if (ok) then
+                        out = a%exact(chars(value), ok)
+                        if (.not. ok) out = id
+                    end if
+                end if
+            end if
+            if (out == id .and. (child /= a%arg_of(id, 1) .or. k /= a%arg_of(id, 2))) &
+                out = a%pow(child, k)
+        case (NK_FUNC)
+            if (a%nargs_of(id) > 0) then
+                allocate (args(a%nargs_of(id)))
+                changed = .false.
+                do k = 1, size(args)
+                    args(k) = tidy_node(a, a%arg_of(id, k), memo)
+                    if (args(k) /= a%arg_of(id, k)) changed = .true.
+                end do
+                if (changed) out = a%func(chars(a%name_of(id)), args)
+            end if
+        end select
+        call remember()
+    contains
+        subroutine remember()
+            if (id <= size(memo)) memo(id) = out
+        end subroutine remember
+    end function tidy_node
+
+    pure logical function is_exact_kind(kind)
+        integer, intent(in) :: kind
+        is_exact_kind = kind == NK_INT .or. kind == NK_RAT .or. &
+            kind == NK_BIG_INT .or. kind == NK_BIG_RAT
+    end function is_exact_kind
+
+    !> expo - 1, computed exactly when expo is a number, so the power rule
+    !> gives x**2 rather than x**(3 - 1).
+    function reduced_exponent(expo) result(reduced)
+        type(expr_t), intent(in) :: expo
+        type(expr_t) :: reduced
+        type(str_t) :: text
+        logical :: ok
+
+        reduced = expo - 1
+        select case (expo%kind())
+        case (NK_INT, NK_RAT, NK_BIG_INT, NK_BIG_RAT)
+            text = exact_sub(chars(expo%a%exact_text_of(expo%id)), "1", ok)
+            if (ok) reduced = exact(expo%a, chars(text))
+        end select
+    end function reduced_exponent
+
     pure function is_one(e) result(yes)
         type(expr_t), intent(in) :: e
         logical                  :: yes
@@ -586,7 +729,7 @@ contains
 
         d = e
         do k = 1, order
-            d = diff(d, v)
+            d = diff_node(d, v)
         end do
     end function diff_n
 

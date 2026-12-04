@@ -79,6 +79,7 @@ program test_fortsym_kernel
     call test_long_interface_wrapping()
     call test_snippet_mode()
     call test_temporary_names_avoid_arguments()
+    call test_fast_form_is_default()
     call test_generated_kernel_compiles_and_agrees()
     call test_applied_function_bindings()
     call test_bound_function_arguments_omitted()
@@ -631,8 +632,9 @@ contains
             spec_for("exact_k", X_ARGS, R_OUT)))
         call ok("projected exact count has no division", &
             counts%divisions == 0 .and. counts%total == 0)
+        ! (2**64 + 1)/2**64 rounds to 1 in binary64.
         call ok("projected exact code is one literal", &
-            index(code, "1.0000000000000000E+000_dp") > 0)
+            index(code, "r = 1"//new_line("a")) > 0)
     end subroutine test_projected_exact_operation_count
 
     subroutine test_unrepresentable_exact_is_refused()
@@ -1840,6 +1842,32 @@ contains
         call ok("snippet temporary starts with t_", &
             index(code, "t_sin_x_y = sin(x*y)") > 0)
     end subroutine test_snippet_mode
+
+    !> The default kernel computes b**(-3/2) with one square root and no
+    !> pow, multiplies by 0.1 instead of dividing by 10, and computes
+    !> sqrt(2/pi) once into a named constant; `exact` keeps the quotients.
+    subroutine test_fast_form_is_default()
+        type(arena_t), target :: a
+        type(expr_t) :: roots(1)
+        type(kernel_spec_t) :: sp
+        character(:), allocatable :: code
+
+        call a%init()
+        roots(1) = parsed(a, "x*(x**2 + y**2)**(-3/2) + sqrt(2/pi)*y + x/10")
+        sp = spec_for("k", XY_ARGS, R_OUT)
+        code = chars(emit_kernel(roots, sp))
+        call ok("fast form has one square root", count_substring(code, "sqrt(") == 1)
+        call ok("fast form has no rational power", index(code, "**(-") == 0 .and. &
+            index(code, "1.5") == 0)
+        call ok("fast form multiplies by 0.1", index(code, "0.1_dp") > 0 .and. &
+            index(code, "/10") == 0)
+        call ok("fast form names sqrt(2/pi)", &
+            index(code, "sqrt_two_inv_pi = 0.7978845608028654_dp") > 0)
+        sp%exact = .true.
+        code = chars(emit_kernel(roots, sp))
+        call ok("exact form keeps the rational power", &
+            index(code, "(-3.0_dp/2.0_dp)") > 0)
+    end subroutine test_fast_form_is_default
 
     !> A temporary is named after its value, and an argument that already
     !> has that name keeps it.

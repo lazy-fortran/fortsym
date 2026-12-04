@@ -78,6 +78,11 @@ module fortsym_dialect
         !> application with @, and \[Name] named characters. Gated because
         !> another dialect must still reject them as the errors they are there.
         logical     :: wolfram_syntax = .false.
+        !> True when an exact rational prints as the real literal nearest to
+        !> it, 0.1_dp rather than 1.0_dp/10.0_dp, so a kernel multiplies
+        !> instead of dividing. Generated kernels only: the literal no longer
+        !> parses back as a rational.
+        logical     :: rational_literals = .false.
     end type dialect_t
 
 contains

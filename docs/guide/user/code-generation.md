@@ -13,6 +13,7 @@ derivatives reuse intermediate results.
 | `outputs` | one output name per root |
 | `temp_prefix` | optional prefix of the temporaries, which are named after their expressions (`x_y`, `sin_x_y`) |
 | `generator` | program named in the header, to regenerate the file |
+| `exact` | `.false.` (default): the fastest kernel of the same value up to rounding, with numbers folded into one literal (`0.1_dp`), half-integer powers as `sqrt`, one division per shared denominator and constants such as `inv_sqrt_pi` named; `.true.`: the expression as written, rationals as quotients |
 
 ```fortran
 {!example/doc_codegen.f90!}
