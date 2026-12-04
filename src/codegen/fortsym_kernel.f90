@@ -17,8 +17,7 @@ module fortsym_kernel
         operator(==)
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_ADD, NK_MUL, NK_POW, &
         NK_FUNC, NK_SYM, NK_REAL, NK_BIG_INT, NK_BIG_RAT, NK_BIG_REAL, NK_CONST
-    use fortsym_expr, only: expr_t, operator(**), sym
-    use fortsym_subs, only: subs_many
+    use fortsym_expr, only: expr_t, operator(**)
     use fortsym_diff, only: tidy_numbers
     use fortsym_chain, only: fold_numbers
     use fortsym_eval, only: binding_t, eval_expr
@@ -645,126 +644,12 @@ contains
         integer, allocatable :: memo(:), free_known(:)
 
         if (.not. allocated(constant_ids)) allocate (constant_ids(0), constant_stems(0))
-        r = fold_with_roots(tidy_numbers(e))
+        r = tidy_numbers(fold_numbers(tidy_numbers(e)))
         allocate (memo(r%a%size()), source=0)
         allocate (free_known(r%a%size()), source=0)
         r%id = fast_node(r%a, r%id, memo, constant_ids, constant_stems, free_known)
         r = tidy_numbers(r)
     end function fast_form
-
-    !> fold_numbers on `e` with every base b under a square root written as
-    !> s**2 for a fresh symbol s = sqrt(b), so that b and sqrt(b) merge as
-    !> powers of one base: sqrt(b) + b/sqrt(b)/2 becomes 1.5*sqrt(b).
-    function fold_with_roots(e) result(r)
-        type(expr_t), intent(in) :: e
-        type(expr_t) :: r
-        type(expr_t), allocatable :: old(:), new(:), back_old(:), back_new(:)
-        type(expr_t), allocatable :: roots(:)
-        type(expr_t) :: base
-        integer, allocatable :: bases(:)
-        logical, allocatable :: visited(:)
-        integer :: k, j
-
-        allocate (bases(0))
-        allocate (visited(e%a%size()), source=.false.)
-        call square_root_bases(e%a, e%id, bases, visited)
-        if (size(bases) == 0) then
-            r = tidy_numbers(fold_numbers(e))
-            return
-        end if
-        allocate (old(0), new(0), back_old(0), back_new(0), roots(size(bases)))
-        do k = 1, size(bases)
-            base = e
-            base%id = bases(k)
-            roots(k) = sym(e%a, "fortsym_sqrt_"//itoa_local(k))
-            back_old = [back_old, roots(k)**2, roots(k)]
-            back_new = [back_new, base, sqrt_of(base)]
-        end do
-        ! sqrt(b) and b**(p/2) first, then b itself.
-        do j = 1, size(visited)
-            if (.not. visited(j)) cycle
-            k = findloc(bases, root_base(e%a, j), 1)
-            if (k == 0) cycle
-            old = [old, node(e, j)]
-            new = [new, roots(k)**half_power(e%a, j)]
-        end do
-        do k = 1, size(bases)
-            base = e
-            base%id = bases(k)
-            old = [old, base]
-            new = [new, roots(k)**2]
-        end do
-        r = subs_many(e, old, new)
-        r = tidy_numbers(fold_numbers(tidy_numbers(r)))
-        r = subs_many(r, back_old, back_new)
-    contains
-        function node(template, id) result(out)
-            type(expr_t), intent(in) :: template
-            integer, intent(in) :: id
-            type(expr_t) :: out
-            out = template
-            out%id = id
-        end function node
-        function sqrt_of(b) result(out)
-            type(expr_t), intent(in) :: b
-            type(expr_t) :: out
-            out = b
-            out%id = b%a%func("sqrt", [b%id])
-        end function sqrt_of
-        function itoa_local(n) result(text)
-            integer, intent(in) :: n
-            character(:), allocatable :: text
-            character(len=12) :: buffer
-            write (buffer, '(i0)') n
-            text = trim(buffer)
-        end function itoa_local
-    end function fold_with_roots
-
-    !> The bases b of every sqrt(b) and b**(p/2) below `id`, visiting each
-    !> node of the DAG once.
-    recursive subroutine square_root_bases(a, id, bases, visited)
-        type(arena_t), intent(in) :: a
-        integer, intent(in) :: id
-        integer, allocatable, intent(inout) :: bases(:)
-        logical, intent(inout) :: visited(:)
-        integer :: k, base
-
-        if (id > size(visited)) return
-        if (visited(id)) return
-        visited(id) = .true.
-        base = root_base(a, id)
-        if (base > 0) then
-            if (.not. any(bases == base)) bases = [bases, base]
-        end if
-        do k = 1, a%nargs_of(id)
-            call square_root_bases(a, a%arg_of(id, k), bases, visited)
-        end do
-    end subroutine square_root_bases
-
-    !> b when node `id` is sqrt(b) or b**(p/2), zero otherwise.
-    integer function root_base(a, id) result(base)
-        type(arena_t), intent(in) :: a
-        integer, intent(in) :: id
-
-        base = 0
-        if (a%kind_of(id) == NK_FUNC) then
-            if (chars(a%name_of(id)) == "sqrt" .and. a%nargs_of(id) == 1) &
-                base = a%arg_of(id, 1)
-        else if (a%kind_of(id) == NK_POW) then
-            if (a%kind_of(a%arg_of(id, 2)) == NK_RAT) then
-                if (a%den_of(a%arg_of(id, 2)) == 2_int64) base = a%arg_of(id, 1)
-            end if
-        end if
-    end function root_base
-
-    !> p for b**(p/2), one for sqrt(b).
-    integer function half_power(a, id)
-        type(arena_t), intent(in) :: a
-        integer, intent(in) :: id
-
-        half_power = 1
-        if (a%kind_of(id) == NK_POW) half_power = int(a%num_of(a%arg_of(id, 2)))
-    end function half_power
 
     recursive function fast_node(a, id, memo, constant_ids, constant_stems, free_known) &
             result(out)
