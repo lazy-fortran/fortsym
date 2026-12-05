@@ -137,6 +137,13 @@ program test_fortsym_convenience
     value = simplify(sigma**(mu + 1)/sigma**mu, ok=good)
     call check("simplify adds symbolic exponents of one base", &
         good .and. value == sigma, failures)
+    call check("simplify cancels factorials with an integer shift", &
+        simplify(func("factorial", [mu + 3])/func("factorial", [mu + 1])) == &
+        simplify((mu + 2)*(mu + 3)), failures)
+    call check("simplify cancels gamma functions with an integer shift", &
+        simplify(simplify(gamma(mu)/gamma(mu + 2))*mu*(mu + 1)) == num(1), failures)
+    call check("simplify identifies factorial(mu) with gamma(mu + 1)", &
+        simplify(gamma(mu + 1)/func("factorial", [mu])) == num(1), failures)
     value = simplify((1/num(2)**(mu + 1))/(1/num(2)**mu), ok=good)
     call check("simplify folds a numeric base with symbolic exponents", &
         good .and. value == rat(1, 2), failures)

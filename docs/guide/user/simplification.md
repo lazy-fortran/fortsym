@@ -12,7 +12,7 @@ title: Simplification
 
 | Function | Result |
 | --- | --- |
-| `simplify(f)` | like terms collected, rational functions cancelled, sin(u)² + cos(u)² reduced, and the smallest of the forms with cos(u)² = 1 - sin(u)², sin(u)² = 1 - cos(u)² or tan(u) = sin(u)/cos(u) |
+| `simplify(f)` | like terms collected, rational functions cancelled, sin(u)² + cos(u)² reduced, and the smallest of the forms with cos(u)² = 1 - sin(u)², sin(u)² = 1 - cos(u)² or tan(u) = sin(u)/cos(u); ratios of gamma functions and factorials whose arguments differ by an integer become polynomials, `factorial(n + 1)/factorial(n)` = n + 1 |
 | `expand(f)` | products and integer powers multiplied out |
 | `factor(f)` | a product of irreducible polynomials over the rationals, in any number of variables |
 | `collect(f, x)` | terms grouped by powers of `x` |
