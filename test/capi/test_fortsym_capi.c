@@ -962,7 +962,7 @@ int main(void)
     status = fortsym_substitute(arena, product, x, replacement, &substituted, message,
                                 sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(substituted, "y*(1 + 2)");
+    expect_text(substituted, "3*y");
     substitution_old[0] = x;
     substitution_old[1] = y;
     substitution_new[0] = y;

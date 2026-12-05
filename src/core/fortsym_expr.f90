@@ -46,6 +46,7 @@ module fortsym_expr
         const, func, func_in
     public :: pi_expr, e_expr, i_expr, oo_expr, zoo_expr, nan_expr, partial
     public :: is_valid, same_arena
+    public :: folded_sum, folded_product, folded_power
     public :: operator(+), operator(-), operator(*), operator(/), &
               operator(**), operator(==), operator(/=)
     public :: sin, cos, tan, asin, acos, atan, atan2, &
@@ -620,6 +621,29 @@ contains
     !> The sum or product (`kind`) of `operands` with their exact numbers
     !> folded into one. A sum drops a zero and a product a one. A factor zero
     !> stays, because the other factors may be infinite.
+    !> The node ids the operators build for a sum, product or power, for code
+    !> that rebuilds expressions from node ids.
+    integer function folded_sum(a, operands)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: operands(:)
+
+        folded_sum = folded(a, operands, NK_ADD)
+    end function folded_sum
+
+    integer function folded_product(a, operands)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: operands(:)
+
+        folded_product = folded(a, operands, NK_MUL)
+    end function folded_product
+
+    integer function folded_power(a, base, exponent)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: base, exponent
+
+        folded_power = folded_pow(a, base, exponent)
+    end function folded_power
+
     function folded(a, operands, kind) result(id)
         type(arena_t), intent(inout) :: a
         integer, intent(in) :: operands(:), kind
