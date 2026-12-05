@@ -5,10 +5,14 @@ module fortsym_infinite_sums
     !! - geometric: f(k+1)/f(k) = r without k and |r| < 1 gives f(lower)/(1 - r);
     !! - exponential: f(k+1)/f(k) = x/(k + 1) gives f(0)*exp(x) less the terms
     !!   below lower;
+    !! - polylogarithm: f = c z**k/k**m with numeric z, |z| <= 1, gives
+    !!   c polylog(m, z) less the terms below lower;
     !! - rational: the partial fractions c/(k + b)**m with integer b. Terms with
     !!   m = 1 telescope when their coefficients sum to zero, and m >= 2 gives
     !!   zeta(m) less the terms below lower, with zeta(m) = rational*pi**m for
     !!   even m;
+    !! - Gosper: a hypergeometric antidifference S gives lim S(K) - S(lower)
+    !!   when the limit is finite;
     !! - divergence: a term that does not tend to zero gives oo or -oo by its
     !!   sign, as does a rational term with a polynomial part or a 1/k tail.
     !!
@@ -16,7 +20,7 @@ module fortsym_infinite_sums
     use, intrinsic :: iso_fortran_env, only: int64
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_ADD, NK_MUL, NK_POW, NK_FUNC
     use fortsym_string, only: chars
-    use fortsym_expr, only: expr_t, num, rat, pi_expr, oo_expr, exp, gamma, &
+    use fortsym_expr, only: expr_t, num, rat, pi_expr, oo_expr, exp, gamma, polylog, func, &
         operator(+), operator(-), operator(*), operator(/), operator(**), &
         operator(==)
     use fortsym_subs, only: subs
@@ -27,6 +31,8 @@ module fortsym_infinite_sums
         LIMIT_FINITE, LIMIT_PLUS_INF
     use fortsym_engine, only: engine_result_t
     use fortsym_engine_native, only: native_engine_t, make_native_engine
+    use fortsym_gosper, only: gosper_antidifference, hypergeometric_ratio
+    use fortsym_limit_rules, only: limit_by_rules
     implicit none
     private
 
@@ -47,7 +53,8 @@ contains
         type(expr_t) :: s
         type(native_engine_t) :: engine
         type(expr_t) :: ratio, x
-        character(:), allocatable :: reason
+        character(:), allocatable :: reason, gosper_why
+        logical :: hypergeometric
 
         engine = make_native_engine(a)
         s = num(a, 0)
@@ -57,7 +64,9 @@ contains
             call constant_term(a, body, s, ok, why)
             return
         end if
-        ratio = simplified(engine, shift_gamma(engine, subs(body, var, var + 1), var)/body)
+        ratio = hypergeometric_ratio(body, var, hypergeometric, reason)
+        if (.not. hypergeometric) ratio = simplified(engine, &
+            shift_gamma(engine, subs(body, var, var + 1), var)/body)
         if (.not. depends(ratio, var)) then
             call geometric(a, engine, body, var, lower, ratio, s, ok, why)
             return
@@ -67,8 +76,13 @@ contains
             call exponential(a, engine, body, var, lower, x, s, ok, why)
             if (ok) return
         end if
+        call polylogarithm(a, engine, body, var, lower, ratio, s, ok, why)
+        if (ok) return
         call rational(a, engine, body, var, lower, s, ok, reason)
         if (ok) return
+        call gosper_tail(a, engine, body, var, lower, s, ok, gosper_why)
+        if (ok) return
+        reason = reason//"; Gosper: "//gosper_why
         call divergent(a, engine, body, var, s, ok, why)
         if (ok) return
         why = "no rule applies: "//reason//"; "//why
@@ -150,6 +164,7 @@ contains
         if (.not. integer_value(lower, lo)) return
         if (lo < 0 .or. lo > max_offset) return
         c = simplified(engine, body*gamma(var + 1)/x**var)
+        if (depends(c, var)) c = simplified(engine, body*func("factorial", [var])/x**var)
         if (depends(c, var)) then
             why = "the ratio is x/(k + 1) but the term is not c*x**k/k!"
             return
@@ -279,6 +294,84 @@ contains
     end subroutine rational
 
     !> Divergence test: a term that tends to oo or to a nonzero number.
+    !> c z**k/k**m with z = lim r(k) found from r(k) ((k+1)/k)**m free of k
+    !> for some m = 1 .. 8. For a numeric z with |z| < 1, or |z| = 1 and m >= 2,
+    !> or z = -1, the sum from k = lower >= 1 is c (Li_m(z) - sum_(k<lower)).
+    subroutine polylogarithm(a, engine, body, var, lower, ratio, s, ok, why)
+        type(arena_t), target, intent(inout) :: a
+        type(native_engine_t), intent(inout) :: engine
+        type(expr_t), intent(in) :: body, var, lower, ratio
+        type(expr_t), intent(out) :: s
+        logical, intent(out) :: ok
+        character(:), allocatable, intent(out) :: why
+        type(expr_t) :: z, c
+        integer(int64) :: lo, j
+        integer :: m
+        real(8) :: zv
+        logical :: known
+
+        s = num(a, 0)
+        ok = .false.
+        why = ""
+        do m = 1, 8
+            z = simplified(engine, ratio*((var + 1)/var)**m)
+            if (.not. depends(z, var)) exit
+        end do
+        if (depends(z, var)) return
+        c = simplified(engine, body*var**m/z**var)
+        if (depends(c, var)) c = simplified(engine, body*var**m*simplified(engine, 1/z)**var)
+        if (depends(c, var)) return
+        call sign_of(z, zv, known)
+        if (.not. known) then
+            why = "the polylogarithm series converges only for |z| <= 1, and z is symbolic"
+            return
+        end if
+        if (abs(zv) > 1.0d0 .or. (zv == 1.0d0 .and. m == 1)) then
+            why = "the polylogarithm series diverges"
+            return
+        end if
+        if (.not. integer_value(lower, lo)) return
+        if (lo < 1 .or. lo > max_offset) return
+        s = polylog(m, z)
+        do j = 1, lo - 1
+            s = s - z**num(a, j)/num(a, j)**m
+        end do
+        s = simplified(engine, c*s)
+        ok = .true.
+    end subroutine polylogarithm
+
+    !> A hypergeometric antidifference S = R t from Gosper's algorithm sums
+    !> the tail as lim_(K->oo) S(K) - S(lower) when that limit is finite.
+    subroutine gosper_tail(a, engine, body, var, lower, s, ok, why)
+        type(arena_t), target, intent(inout) :: a
+        type(native_engine_t), intent(inout) :: engine
+        type(expr_t), intent(in) :: body, var, lower
+        type(expr_t), intent(out) :: s
+        logical, intent(out) :: ok
+        character(:), allocatable, intent(out) :: why
+        type(expr_t) :: r, antidifference
+        type(limit_value_t) :: tail
+        logical :: good
+
+        s = num(a, 0)
+        call gosper_antidifference(body, var, r, ok, why)
+        if (.not. ok) return
+        ok = .false.
+        antidifference = simplified(engine, r*body)
+        tail = limit_by_rules(a, antidifference, var, plus_infinity(), TWO_SIDED, good, why)
+        if (.not. good) then
+            why = "the limit of the antidifference is unknown ("//why//")"
+            return
+        end if
+        if (tail%kind /= LIMIT_FINITE) then
+            why = "the antidifference has no finite limit"
+            return
+        end if
+        s = simplified(engine, tail%value - subs(antidifference, var, lower))
+        ok = .true.
+        why = ""
+    end subroutine gosper_tail
+
     subroutine divergent(a, engine, body, var, s, ok, why)
         type(arena_t), target, intent(inout) :: a
         type(native_engine_t), intent(inout) :: engine
