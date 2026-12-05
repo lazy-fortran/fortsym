@@ -178,7 +178,7 @@ contains
         character(:), allocatable :: word
 
         if (result%ok) then
-            word = chars(verdict_name(result%verdict))
+            word = verdict_name(result%verdict)
         else
             word = 'ERROR'
         end if

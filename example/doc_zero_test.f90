@@ -27,7 +27,7 @@ contains
         character(len=9) :: verdict
 
         r = zero_test(e, context)
-        verdict = chars(verdict_name(r%verdict))
+        verdict = verdict_name(r%verdict)
         print '(a)', verdict//chars(print_expr(e))//note
     end subroutine report
 

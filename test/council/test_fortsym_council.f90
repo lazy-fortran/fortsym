@@ -131,12 +131,12 @@ contains
                 d%verdict /= VERDICT_TRUE)
         end if
 
-        write (*, "(a)", advance="no") "   "//chars(verdict_name(d%verdict))// &
+        write (*, "(a)", advance="no") "   "//verdict_name(d%verdict)// &
             "  "//text//"   ["
         do k = 1, d%n_votes
             if (k > 1) write (*, "(a)", advance="no") " "
             write (*, "(a)", advance="no") chars(d%votes(k)%engine)//"="// &
-                chars(verdict_name(d%votes(k)%verdict))
+                verdict_name(d%votes(k)%verdict)
         end do
         write (*, "(a)") "]"
 

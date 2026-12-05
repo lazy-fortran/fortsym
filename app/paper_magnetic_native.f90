@@ -168,7 +168,7 @@ contains
         if (.not. checked%ok .or. checked%verdict /= VERDICT_TRUE) then
             write (*, '(a)') "FAILED: "//label
             if (checked%ok) then
-                write (*, '(a)') "  verdict: "//chars(verdict_name(checked%verdict))
+                write (*, '(a)') "  verdict: "//verdict_name(checked%verdict)
             else
                 write (*, '(a)') "  error: "//chars(checked%message)
             end if

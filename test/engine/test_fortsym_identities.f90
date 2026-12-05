@@ -292,10 +292,10 @@ contains
         end select
 
         if (passed) then
-            print *, "  ok   ", chars(verdict_name(r%verdict)), "  ", text
+            print *, "  ok   ", verdict_name(r%verdict), "  ", text
         else
             nfail = nfail + 1
-            print *, "  FAIL ", chars(verdict_name(r%verdict)), "  ", text
+            print *, "  FAIL ", verdict_name(r%verdict), "  ", text
         end if
     end subroutine check
 

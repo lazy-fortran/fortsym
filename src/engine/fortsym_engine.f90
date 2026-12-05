@@ -101,11 +101,11 @@ contains
 
     pure function verdict_name(v) result(s)
         integer, intent(in) :: v
-        type(str_t)         :: s
+        character(:), allocatable :: s
         select case (v)
-        case (VERDICT_TRUE);  s = str("ZERO")
-        case (VERDICT_FALSE); s = str("NONZERO")
-        case default;         s = str("UNKNOWN")
+        case (VERDICT_TRUE);  s = "ZERO"
+        case (VERDICT_FALSE); s = "NONZERO"
+        case default;         s = "UNKNOWN"
         end select
     end function verdict_name
 
