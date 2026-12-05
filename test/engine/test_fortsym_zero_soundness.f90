@@ -26,7 +26,7 @@ program test_fortsym_zero_soundness
         verdict_name
     use fortsym_engine_native, only: native_engine_t, make_native_engine
     use fortsym_engine_symengine, only: symengine_engine_t, make_symengine_engine
-    use fortsym_expr, only: expr_t, sym, rat, exp, log, operator(+), operator(-), &
+    use fortsym_expr, only: expr_t, sym, num, rat, exp, log, operator(+), operator(-), &
         operator(*), operator(/), operator(**)
     use fortsym_string, only: chars
     use fortsym_subs, only: subs_many
@@ -43,6 +43,7 @@ program test_fortsym_zero_soundness
     call assumptions%init(arena)
     call weighted_product_rule()
     call screw_pinch_minimum()
+    call dependent_logarithm_identities()
     if (failures /= 0) error stop 'zero-test soundness regression failed'
     print *, 'PASS zero-test soundness'
 
@@ -144,6 +145,30 @@ contains
         expression = sym(arena, name)
         call assume(assumptions, real_valued(expression))
     end function real_symbol
+
+    !> Logarithms of constants and of arguments with a constant ratio are
+    !> linearly dependent. The native normal form once treated them as
+    !> independent atoms and returned NONZERO for these identities.
+    subroutine dependent_logarithm_identities()
+        type(expr_t) :: x, zero
+        type(engine_result_t) :: result
+        integer :: k
+        x = sym(arena, 'x')
+        native = make_native_engine(arena)
+        do k = 1, 3
+            select case (k)
+            case (1); zero = log(num(arena, 6)) - log(num(arena, 2)) - log(num(arena, 3))
+            case (2); zero = log(num(arena, 4)) - 2*log(num(arena, 2))
+            case (3); zero = log(3*x + 3) - log(num(arena, 3)) - log(x + 1)
+            end select
+            result = native%zero_test(zero)
+            call check('dependent logarithms '//achar(48 + k)//' [native]', result, &
+                VERDICT_FALSE)
+            result = native%zero_test(zero + 1)
+            call check('dependent logarithms '//achar(48 + k)//' shifted [native]', &
+                result, VERDICT_TRUE)
+        end do
+    end subroutine dependent_logarithm_identities
 
     subroutine sound(label, zero)
         character(*), intent(in) :: label
