@@ -356,6 +356,8 @@ program test_fortsym_convenience
         latex(-mu/(2*sigma**2)) == "-\frac{\mu}{2\,\sigma^{2}}", failures)
     call check("diff takes the order of the derivative", &
         same(diff(mu**4, mu, 2), 12*mu**2), failures)
+    call check("subs folds the substituted numbers", &
+        subs(mu**2 + 3*mu*sigma + rat(1, 2), mu, num(2)) == 6*sigma + rat(9, 2), failures)
     call check("subs replaces a list of expressions at once", &
         same(subs(mu + 2*sigma, [mu, sigma], [sigma, mu]), sigma + 2*mu), failures)
     call check("integrate finds a verified antiderivative", &

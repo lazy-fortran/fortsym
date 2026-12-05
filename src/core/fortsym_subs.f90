@@ -4,7 +4,8 @@ module fortsym_subs
     ! Matches are tested before descending. Replacement expressions are not
     ! visited, giving simultaneous semantics for swaps and coupled ansatzes.
     use fortsym_arena, only: NK_ADD, NK_MUL, NK_POW, NK_FUNC
-    use fortsym_expr, only: expr_t, is_valid, same_arena
+    use fortsym_expr, only: expr_t, is_valid, same_arena, folded_sum, folded_product, &
+        folded_power
     use fortsym_string, only: chars
     implicit none
     private
@@ -75,12 +76,13 @@ contains
                 args(i) = substitute_node(root%a%arg_of(id, i), root, old, new, memo)
             end do
             select case (kind)
+                ! The operators' constructors, so that substituted numbers fold.
             case (NK_ADD)
-                result_id = root%a%add(args)
+                result_id = folded_sum(root%a, args)
             case (NK_MUL)
-                result_id = root%a%mul(args)
+                result_id = folded_product(root%a, args)
             case (NK_POW)
-                result_id = root%a%pow(args(1), args(2))
+                result_id = folded_power(root%a, args(1), args(2))
             case (NK_FUNC)
                 result_id = root%a%func(chars(root%a%name_of(id)), args)
             end select
