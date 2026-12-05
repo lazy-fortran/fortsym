@@ -49,6 +49,7 @@ module fortsym
         plus_infinity, minus_infinity, limit_of, LIMIT_FINITE, LIMIT_PLUS_INF, &
         FROM_BELOW, TWO_SIDED, FROM_ABOVE
     use fortsym_sums, only: sum_closed_form, product_closed_form
+    use fortsym_limit_rules, only: limit_by_rules
     use fortsym_poly, only: poly_together, poly_cancel, poly_apart, poly_collect
     use fortsym_backend, only: BACKEND_PROTOCOL_VERSION, EXPRESSION_SCHEMA, &
         BACKEND_PROVED, BACKEND_DISPROVED, BACKEND_UNKNOWN, &
@@ -1352,8 +1353,8 @@ contains
         else
             target_point = finite_point(point)
         end if
-        found = limit_of(expression%a, expression, variable, target_point, direction, &
-            good, why)
+        found = limit_by_rules(expression%a, expression, variable, target_point, &
+            direction, good, why)
         select case (found%kind)
         case (LIMIT_FINITE)
             value = found%value
