@@ -706,30 +706,37 @@ contains
         end if
     end subroutine poly_divide
 
-    !> Factor[e], complete or refused.
-    subroutine poly_factor(a, e, out, ok, why)
+    !> Factor[e], complete or refused. With primitive, each factor has coprime
+    !> integer coefficients, n*(n + 1)*(2*n + 1)/6, as Factor[] prints it;
+    !> otherwise each factor is monic, n*(n + 1)*(n + 1/2)/3, which takes one
+    !> multiplication less per factor in generated code.
+    subroutine poly_factor(a, e, out, ok, why, primitive)
         type(arena_t), target,     intent(inout) :: a
         type(expr_t),              intent(in)    :: e
         type(expr_t),              intent(out)   :: out
         logical,                   intent(out)   :: ok
         character(:), allocatable, intent(out)   :: why
+        logical, optional,         intent(in)    :: primitive
         type(ctx_t)  :: ctx
         type(ratf_t) :: f
         type(expr_t) :: nfac, dfac
+        logical :: integer_factors
 
         out = e
         call read_ratf(a, e, ctx, f, ok, why)
         if (.not. ok) return
         call ratf_reduce(f, ok, why)
         if (.not. ok) return
+        integer_factors = .false.
+        if (present(primitive)) integer_factors = primitive
 
-        call factor_poly_expr(a, ctx, f%n, nfac, ok, why)
+        call factor_poly_expr(a, ctx, f%n, nfac, ok, why, integer_factors)
         if (.not. ok) return
         if (p_is_const(f%d)) then
             call const_divide_expr(a, nfac, f%d, out, ok, why)
             return
         end if
-        call factor_poly_expr(a, ctx, f%d, dfac, ok, why)
+        call factor_poly_expr(a, ctx, f%d, dfac, ok, why, integer_factors)
         if (.not. ok) return
         out = nfac/dfac
         ok = .true.
@@ -2720,13 +2727,14 @@ contains
     ! =====================================================================
 
     !> Factor one polynomial into an expression product.
-    subroutine factor_poly_expr(a, ctx, p, out, ok, why)
+    subroutine factor_poly_expr(a, ctx, p, out, ok, why, primitive)
         type(arena_t), target,     intent(inout) :: a
         type(ctx_t),               intent(in)    :: ctx
         type(poly_t),              intent(in)    :: p
         type(expr_t),              intent(out)   :: out
         logical,                   intent(out)   :: ok
         character(:), allocatable, intent(out)   :: why
+        logical,                   intent(in)    :: primitive
         type(rat_t), allocatable     :: c(:)
         type(ufactor_t), allocatable :: factors(:)
         type(rat_t)  :: lead
@@ -2767,11 +2775,11 @@ contains
         call u_factor(c, lead, factors, ok, why)
         if (.not. ok) return
 
-        ! Integer primitive factors, as SymPy prints them: n*(n + 1)*(2*n + 1)/6
-        ! rather than the monic n*(n + 1)*(n + 1/2)/3.
-        do k = 1, size(factors)
-            call make_primitive(factors(k)%c, factors(k)%mult, lead)
-        end do
+        if (primitive) then
+            do k = 1, size(factors)
+                call make_primitive(factors(k)%c, factors(k)%mult, lead)
+            end do
+        end if
         call rat_to_expr(a, lead, acc)
         do k = 1, size(factors)
             call u_to_poly(factors(k)%c, iv, p%nv, fp)

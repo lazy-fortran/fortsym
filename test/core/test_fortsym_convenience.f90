@@ -144,6 +144,9 @@ program test_fortsym_convenience
     value = factor(mu**3/3 + mu**2/2 + mu/6, ok=good)
     call check("factor gives integer primitive factors", &
         good .and. chars(print_expr(value)) == "mu*(mu + 1)*(2*mu + 1)/6", failures)
+    value = simplify(9*mu**2 - 3*mu, ok=good)
+    call check("simplify keeps monic factors, one multiplication less each", &
+        good .and. chars(print_expr(value)) == "9*mu*(mu - 1/3)", failures)
     roots = solve((mu - 1)**2, mu, ok=good, message=why)
     root_count = size(roots)
     call check("facade exposes distinct verified roots", &

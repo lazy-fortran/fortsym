@@ -595,7 +595,7 @@ contains
             return
         end if
 
-        call poly_factor(e%a, e, factored, factor_ok, factor_reason)
+        call poly_factor(e%a, e, factored, factor_ok, factor_reason, primitive=.true.)
         if (.not. factor_ok) then
             r%message = str(factor_reason)
             r%seconds = wall_seconds() - started
