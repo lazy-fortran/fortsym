@@ -50,6 +50,7 @@ program test_fortsym_integrate
     call test_partial_fractions()
     call test_parts_and_quadratics()
     call test_gauss_roots_secants()
+    call test_special_results()
     call test_symbolic_constant_factor()
     call test_negative_log_arguments()
     call test_log_dynamic_range()
@@ -322,6 +323,19 @@ contains
         call check_against_quadrature("int 1/sin(x)**2 dx", 1/sin(x)**2, 0.5_dp, 2.0_dp)
     end subroutine test_gauss_roots_secants
 
+    !> Antiderivatives through Si, Ci, Ei, li, erfi and polylog.
+    subroutine test_special_results()
+        call check_against_quadrature("int sin(x)/x dx", sin(x)/x, 0.5_dp, 3.0_dp)
+        call check_against_quadrature("int cos(2*x)/x dx", cos(2*x)/x, 0.5_dp, 3.0_dp)
+        call check_against_quadrature("int sin(1-x)/x dx", sin(1 - x)/x, 0.5_dp, 3.0_dp)
+        call check_against_quadrature("int exp(-x)/x dx", exp(-x)/x, 0.5_dp, 3.0_dp)
+        call check_against_quadrature("int exp(x)/x**3 dx", exp(x)/x**3, 0.5_dp, 2.0_dp)
+        call check_against_quadrature("int sin(x)/x**2 dx", sin(x)/x**2, 0.5_dp, 3.0_dp)
+        call check_against_quadrature("int 1/log(x) dx", 1/log(x), 1.5_dp, 4.0_dp)
+        call check_against_quadrature("int exp(x**2) dx", exp(x**2), -1.0_dp, 1.5_dp)
+        call check_against_quadrature("int log(2*x+3)/x dx", log(2*x + 3)/x, 0.2_dp, 1.0_dp)
+    end subroutine test_special_results
+
     !> A symbol other than the integration variable is a constant. y is bound
     !> to 2.5 on both sides of the comparison, so a factor of y that went
     !> missing shows up as a factor-of-2.5 discrepancy.
@@ -463,9 +477,8 @@ contains
 
         n = sym(arena, "n")
 
-        ! Non-elementary: the error function is not in the rule set, and there
-        ! is no substitution that reaches it from here.
-        call refuses("int exp(x**2) dx", exp(x**2), "not linear")
+        ! Non-elementary, and an incomplete gamma function is not in the rule set.
+        call refuses("int exp(x**3) dx", exp(x**3), "not linear")
         ! Needs a general substitution.
         call refuses("int sin(x**2) dx", sin(x**2), "not linear")
         ! Symbolic exponent: -1 and everything else have different shapes.

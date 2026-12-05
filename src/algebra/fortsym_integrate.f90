@@ -37,8 +37,11 @@ module fortsym_integrate
     !   * integration by parts for a polynomial times log(u)**n or an inverse
     !     trigonometric or hyperbolic function;
     !   * polynomials times exponentials, sines and cosines;
-    !   * exp of a quadratic with a negative leading coefficient through erf,
-    !     also times an even power of the variable;
+    !   * exp of a quadratic through erf or erfi, also times an even power of
+    !     the variable;
+    !   * sin, cos and exp of a linear argument over powers of the variable
+    !     through Si, Ci and Ei, 1/log through li, and log(a*v + b)/v through
+    !     polylog;
     !   * sqrt(q), 1/sqrt(q) and q**(-3/2) for a quadratic q with numeric
     !     coefficients, and 1/cos, 1/sin and their squares;
     !   * the substitution u = g(x) for g an argument of a function, the base
@@ -71,7 +74,8 @@ module fortsym_integrate
         operator(+), operator(-), operator(*), operator(/), operator(**), &
         operator(==), operator(/=), &
         sin, cos, tan, asin, atan, sinh, cosh, asinh, exp, log, sqrt, abs, erf, &
-        pi_expr
+        pi_expr, erfi, sine_integral, cosine_integral, exponential_integral, &
+        logarithmic_integral, polylog
     use fortsym_diff, only: diff
     use fortsym_subs, only: subs
     use fortsym_engine, only: engine_result_t, VERDICT_TRUE, VERDICT_FALSE
@@ -432,6 +436,8 @@ contains
                 if (found) return
                 f = gaussian_moment(eng, e, v, found, real_domain)
                 if (found) return
+                f = special_quotient(eng, e, v, found, real_domain)
+                if (found) return
                 why = "product of "//itoa(n_active)// &
                     " factors that all depend on the variable: "// &
                     "no rule for parts or substitution"
@@ -753,8 +759,9 @@ contains
         depth = depth - 1
     end function by_parts
 
-    !> exp(c2*v**2 + c1*v + c0) with numeric c2 < 0, by completing the square:
-    !>   sqrt(pi/(-c2))/2 exp(c0 - c1**2/(4 c2)) erf(sqrt(-c2) (v + c1/(2 c2))).
+    !> exp(c2*v**2 + c1*v + c0) with numeric c2 /= 0, by completing the square:
+    !>   sqrt(pi/(-c2))/2 exp(c0 - c1**2/(4 c2)) erf(sqrt(-c2) (v + c1/(2 c2)))
+    !> for c2 < 0, and erfi with sqrt(c2) in place of sqrt(-c2) for c2 > 0.
     function gaussian(eng, exponent, v, found) result(f)
         type(native_engine_t), intent(inout) :: eng
         type(expr_t),          intent(in)    :: exponent, v
@@ -770,10 +777,16 @@ contains
         call number_of(c2, v2, n2)
         call number_of(c1, v1, n1)
         call number_of(c0, v0, n0)
-        if (.not. (n2 .and. n1 .and. n0) .or. v2 >= 0.0_dp) return
-        root = simplified(eng, sqrt(-c2))
-        f = sqrt(pi_expr(v%a))/(2*root)*exp(simplified(eng, c0 - c1*c1/(4*c2)))* &
-            erf(distribute(eng, root, simplified(eng, v + c1/(2*c2))))
+        if (.not. (n2 .and. n1 .and. n0) .or. v2 == 0.0_dp) return
+        if (v2 < 0.0_dp) then
+            root = simplified(eng, sqrt(-c2))
+            f = sqrt(pi_expr(v%a))/(2*root)*exp(simplified(eng, c0 - c1*c1/(4*c2)))* &
+                erf(distribute(eng, root, simplified(eng, v + c1/(2*c2))))
+        else
+            root = simplified(eng, sqrt(c2))
+            f = sqrt(pi_expr(v%a))/(2*root)*exp(simplified(eng, c0 - c1*c1/(4*c2)))* &
+                erfi(distribute(eng, root, simplified(eng, v + c1/(2*c2))))
+        end if
         found = .true.
     end function gaussian
 
@@ -933,6 +946,101 @@ contains
         end if
         found = .true.
     end function reciprocal_trig
+
+    !> F(a*v + b)/v**n for F = exp, sin, cos with numeric a /= 0 and constant b,
+    !> and log(a*v + b)/v with numeric a and b > 0. For n = 1
+    !>   exp(a v + b)/v -> exp(b) Ei(a v),
+    !>   sin(a v + b)/v -> cos(b) Si(a v) + sin(b) Ci(a v),
+    !>   cos(a v + b)/v -> cos(b) Ci(a v) - sin(b) Si(a v),
+    !>   log(a v + b)/v -> log(b) log(v) - Li_2(-a v/b),
+    !> with a > 0 arranged by the parity of sin and cos so that Ci stays real
+    !> for v > 0. For n >= 2, by parts,
+    !>   integral(F v**(-n)) = -F v**(1-n)/(n-1) + a/(n-1) integral(F' v**(1-n)).
+    recursive function special_quotient(eng, e, v, found, real_domain) result(f)
+        type(native_engine_t), intent(inout) :: eng
+        type(expr_t),          intent(in)    :: e, v
+        logical,               intent(out)   :: found
+        logical,               intent(in)    :: real_domain
+        type(expr_t)                         :: f
+        type(expr_t) :: coefficient, func, factor, exponent, a, b, au, derivative, rest
+        character(:), allocatable :: name, reason
+        real(dp) :: a_value, b_value
+        logical :: have_func, linear, numeric_a, numeric_b
+        integer :: k, n
+        found = .false.
+        f = num(e%a, 0)
+        if (e%kind() /= NK_MUL) return
+        coefficient = num(e%a, 1)
+        have_func = .false.
+        n = 0
+        do k = 1, e%nargs()
+            factor = e%arg(k)
+            if (.not. has_var(factor, v)) then
+                coefficient = coefficient*factor
+            else if (factor%kind() == NK_POW .and. n == 0) then
+                exponent = factor%arg(2)
+                if (.not. (factor%arg(1) == v) .or. exponent%kind() /= NK_INT) return
+                if (exponent%int_value() > -1 .or. exponent%int_value() < -32) return
+                n = int(-exponent%int_value())
+            else if (factor%kind() == NK_FUNC .and. .not. have_func) then
+                if (factor%nargs() /= 1) return
+                func = factor
+                have_func = .true.
+            else
+                return
+            end if
+        end do
+        if (.not. have_func .or. n == 0) return
+        name = chars(func%name())
+        call linear_in(eng, func%arg(1), v, a, b, linear)
+        if (.not. linear .or. has_other_symbol(a, v)) return
+        call number_of(a, a_value, numeric_a)
+        if (.not. numeric_a .or. a_value == 0.0_dp) return
+        if (name == "log") then
+            if (n /= 1) return
+            call number_of(b, b_value, numeric_b)
+            if (.not. numeric_b .or. b_value <= 0.0_dp) return
+            if (real_domain) then
+                f = log(b)*log(abs(v))
+            else
+                f = log(b)*log(v)
+            end if
+            f = simplified(eng, coefficient*(f - polylog(2, simplified(eng, -a*v/b))))
+            found = .true.
+            return
+        end if
+        if (name /= "exp" .and. name /= "sin" .and. name /= "cos") return
+        if (n >= 2) then
+            select case (name)
+            case ("exp");  derivative = func
+            case ("sin");  derivative = cos(func%arg(1))
+            case ("cos");  derivative = -sin(func%arg(1))
+            end select
+            rest = antiderivative(eng, simplified(eng, derivative*v**(1 - n)), v, found, &
+                reason, real_domain)
+            if (.not. found) return
+            f = simplified(eng, coefficient*(-func*v**(1 - n)/(n - 1) + a/(n - 1)*rest))
+            return
+        end if
+        if (name == "exp") then
+            f = exp(b)*exponential_integral(simplified(eng, a*v))
+        else
+            ! sin(a v + b) = -sin(|a| v - b) and cos(a v + b) = cos(|a| v - b) for a < 0.
+            if (a_value < 0.0_dp) then
+                a = simplified(eng, -a)
+                b = simplified(eng, -b)
+                if (name == "sin") coefficient = -coefficient
+            end if
+            au = simplified(eng, a*v)
+            if (name == "sin") then
+                f = cos(b)*sine_integral(au) + sin(b)*cosine_integral(au)
+            else
+                f = cos(b)*cosine_integral(au) - sin(b)*sine_integral(au)
+            end if
+        end if
+        f = simplified(eng, coefficient*f)
+        found = .true.
+    end function special_quotient
 
     !> c*s with c distributed over the terms of a sum s, so that like terms of
     !> the enclosing result can merge.
@@ -1234,6 +1342,17 @@ contains
         if (expo%kind() == NK_INT) then
             f = reciprocal_trig(eng, base, expo, v, found, real_domain)
             if (found) return
+        end if
+        ! 1/log(s*v + b) = d/dv li(s*v + b)/s
+        if (exponent_equals(expo, -1_int64, 1_int64) .and. base%kind() == NK_FUNC) then
+            if (chars(base%name()) == "log" .and. base%nargs() == 1) then
+                call linear_in(eng, base%arg(1), v, slope, offset, linear)
+                if (linear) then
+                    f = logarithmic_integral(base%arg(1))/slope
+                    found = .true.
+                    return
+                end if
+            end if
         end if
 
         call linear_in(eng, base, v, slope, offset, linear)

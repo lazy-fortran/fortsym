@@ -377,6 +377,15 @@ contains
             end if
         case ("abs");   v = abs(x)
         case ("erf");   v = erf(x)
+        case ("erfi");  v = erfi_real(x, defined)
+        case ("Si", "Ci"); v = sine_cosine_integral(x, name == "Si", defined)
+        case ("Ei");    v = exponential_integral_real(x, defined)
+        case ("li")
+            if (x < 0.0_dp .or. x == 1.0_dp) then
+                defined = .false.
+            else if (x > 0.0_dp) then
+                v = exponential_integral_real(log(x), defined)
+            end if
         case ("erfc");  v = erfc(x)
         case ("zeta")
             v = zeta_real(x, defined)
@@ -411,6 +420,161 @@ contains
             defined = .false.
         end select
     end function apply
+
+    !> erfi(x) = 2/sqrt(pi) sum_k x**(2k+1)/(k! (2k+1)), a series of positive
+    !> terms, DLMF 7.6.1 with x -> i x. Beyond |x| = 26 the value overflows.
+    function erfi_real(x, defined) result(v)
+        real(dp), intent(in) :: x
+        logical, intent(inout) :: defined
+        real(dp) :: v, term, x2
+        integer :: k
+        v = 0.0_dp
+        if (abs(x) > 26.0_dp) then
+            defined = .false.
+            return
+        end if
+        x2 = x*x
+        term = x
+        v = x
+        do k = 1, 2000
+            term = term*x2/real(k, dp)
+            v = v + term/real(2*k + 1, dp)
+            if (abs(term)/real(2*k + 1, dp) <= epsilon(1.0_dp)*abs(v)) exit
+        end do
+        v = 2.0_dp/sqrt(acos(-1.0_dp))*v
+    end function erfi_real
+
+    !> Si(x) for real x and Ci(x) for x > 0. For |x| <= 2 the power series
+    !> DLMF 6.6.5 and 6.6.6, beyond it the continued fraction of
+    !> E1(i x) = -Ci(x) + i (Si(x) - pi/2) (DLMF 6.5.4, 6.9.1) evaluated by
+    !> the modified Lentz method.
+    function sine_cosine_integral(x, sine, defined) result(v)
+        real(dp), intent(in) :: x
+        logical, intent(in) :: sine
+        logical, intent(inout) :: defined
+        real(dp) :: v
+        real(dp), parameter :: euler_gamma = 0.57721566490153286061_dp
+        real(dp), parameter :: tiny_value = 1.0e-300_dp
+        real(dp) :: t, term, total, sign
+        complex(dp) :: b, c, d, h, delta
+        integer :: k
+        v = 0.0_dp
+        t = abs(x)
+        if (.not. sine .and. x <= 0.0_dp) then
+            defined = .false.
+            return
+        end if
+        if (t == 0.0_dp) return
+        if (t <= 2.0_dp) then
+            if (sine) then
+                term = t
+                total = t
+                do k = 1, 60
+                    term = -term*t*t/real((2*k)*(2*k + 1), dp)
+                    total = total + term/real(2*k + 1, dp)
+                    if (abs(term) <= epsilon(1.0_dp)*abs(total)) exit
+                end do
+            else
+                term = 1.0_dp
+                total = euler_gamma + log(t)
+                do k = 1, 60
+                    term = -term*t*t/real((2*k - 1)*(2*k), dp)
+                    total = total + term/real(2*k, dp)
+                    if (abs(term) <= epsilon(1.0_dp)*abs(total)) exit
+                end do
+            end if
+        else
+            b = cmplx(1.0_dp, t, dp)
+            c = cmplx(1.0_dp/tiny_value, 0.0_dp, dp)
+            d = 1.0_dp/b
+            h = d
+            do k = 2, 1000
+                b = b + 2.0_dp
+                d = 1.0_dp/(-real((k - 1)**2, dp)*d + b)
+                c = b - real((k - 1)**2, dp)/c
+                delta = c*d
+                h = h*delta
+                if (abs(delta - 1.0_dp) <= epsilon(1.0_dp)) exit
+            end do
+            h = h*cmplx(cos(t), -sin(t), dp)
+            if (sine) then
+                total = acos(-1.0_dp)/2.0_dp + aimag(h)
+            else
+                total = -real(h, dp)
+            end if
+        end if
+        sign = 1.0_dp
+        if (sine .and. x < 0.0_dp) sign = -1.0_dp
+        v = sign*total
+    end function sine_cosine_integral
+
+    !> Ei(x) for real x /= 0. For 0 < x <= 40 the series
+    !> gamma + log(x) + sum x**k/(k k!) (DLMF 6.6.2) of positive terms, beyond
+    !> it the asymptotic series exp(x)/x sum k!/x**k (DLMF 6.12.2) up to its
+    !> smallest term. For x < 0, Ei(x) = -E1(-x) with the series DLMF 6.6.2 for
+    !> -x <= 1 and the continued fraction DLMF 6.9.1 beyond.
+    function exponential_integral_real(x, defined) result(v)
+        real(dp), intent(in) :: x
+        logical, intent(inout) :: defined
+        real(dp) :: v
+        real(dp), parameter :: euler_gamma = 0.57721566490153286061_dp
+        real(dp), parameter :: tiny_value = 1.0e-300_dp
+        real(dp) :: t, term, previous, b, c, d, h, delta
+        integer :: k
+        v = 0.0_dp
+        if (x == 0.0_dp .or. x > 709.0_dp) then
+            defined = .false.
+            return
+        end if
+        if (x > 0.0_dp .and. x <= 40.0_dp) then
+            term = 1.0_dp
+            v = 0.0_dp
+            do k = 1, 500
+                term = term*x/real(k, dp)
+                v = v + term/real(k, dp)
+                if (term/real(k, dp) <= epsilon(1.0_dp)*v) exit
+            end do
+            v = v + euler_gamma + log(x)
+        else if (x > 0.0_dp) then
+            term = 1.0_dp
+            v = 1.0_dp
+            previous = huge(1.0_dp)
+            do k = 1, 100
+                term = term*real(k, dp)/x
+                if (term >= previous .or. term <= epsilon(1.0_dp)) exit
+                v = v + term
+                previous = term
+            end do
+            v = v*exp(x)/x
+        else
+            t = -x
+            if (t <= 1.0_dp) then
+                term = 1.0_dp
+                v = 0.0_dp
+                do k = 1, 100
+                    term = -term*t/real(k, dp)
+                    v = v + term/real(k, dp)
+                    if (abs(term/real(k, dp)) <= epsilon(1.0_dp)*abs(v)) exit
+                end do
+                ! E1(t) = -gamma - log(t) - sum (-t)**k/(k k!) and Ei(x) = -E1(t)
+                v = euler_gamma + log(t) + v
+            else
+                b = t + 1.0_dp
+                c = 1.0_dp/tiny_value
+                d = 1.0_dp/b
+                h = d
+                do k = 1, 1000
+                    b = b + 2.0_dp
+                    d = 1.0_dp/(-real(k*k, dp)*d + b)
+                    c = b - real(k*k, dp)/c
+                    delta = c*d
+                    h = h*delta
+                    if (abs(delta - 1.0_dp) <= epsilon(1.0_dp)) exit
+                end do
+                v = -h*exp(-t)
+            end if
+        end if
+    end function exponential_integral_real
 
     !> Riemann zeta(s) for real s /= 1. For s >= 0 from the alternating
     !> eta(s) = (1 - 2**(1-s)) zeta(s) by Borwein's algorithm 2 with n = 30,

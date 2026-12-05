@@ -51,8 +51,10 @@ module fortsym_expr
               operator(**), operator(==), operator(/=)
     public :: sin, cos, tan, asin, acos, atan, atan2, &
               sinh, cosh, tanh, asinh, acosh, atanh, &
-              exp, log, sqrt, abs, erf, erfc, gamma, lambertw, riemann_zeta, &
-              polylog, besselj, besseli, besselk, legendrep, legendreq, elliptic_k, elliptic_e
+              exp, log, sqrt, abs, erf, erfc, erfi, gamma, lambertw, riemann_zeta, &
+              polylog, sine_integral, cosine_integral, exponential_integral, &
+              logarithmic_integral, besselj, besseli, besselk, legendrep, legendreq, &
+              elliptic_k, elliptic_e
 
     integer, parameter :: dp = real64
 
@@ -166,6 +168,11 @@ module fortsym_expr
     interface lambertw
         module procedure fn_lambertw
     end interface
+    interface erfi; module procedure fn_erfi; end interface
+    interface sine_integral; module procedure fn_si; end interface
+    interface cosine_integral; module procedure fn_ci; end interface
+    interface exponential_integral; module procedure fn_ei; end interface
+    interface logarithmic_integral; module procedure fn_li; end interface
     interface riemann_zeta
         module procedure fn_zeta_e
         module procedure fn_zeta_i
@@ -1203,6 +1210,42 @@ contains
         type(expr_t)             :: e
         e = apply1("LambertW", x)
     end function fn_lambertw
+
+    !> Imaginary error function erfi(x) = -i erf(i x).
+    impure elemental function fn_erfi(x) result(e)
+        type(expr_t), intent(in) :: x
+        type(expr_t)             :: e
+        e = apply1("erfi", x)
+    end function fn_erfi
+
+    !> Sine integral Si(x) = integral_0^x sin(t)/t dt.
+    impure elemental function fn_si(x) result(e)
+        type(expr_t), intent(in) :: x
+        type(expr_t)             :: e
+        e = apply1("Si", x)
+    end function fn_si
+
+    !> Cosine integral Ci(x) = gamma + log(x) + integral_0^x (cos(t) - 1)/t dt.
+    impure elemental function fn_ci(x) result(e)
+        type(expr_t), intent(in) :: x
+        type(expr_t)             :: e
+        e = apply1("Ci", x)
+    end function fn_ci
+
+    !> Exponential integral Ei(x), the principal value of integral exp(t)/t
+    !> from -oo to x.
+    impure elemental function fn_ei(x) result(e)
+        type(expr_t), intent(in) :: x
+        type(expr_t)             :: e
+        e = apply1("Ei", x)
+    end function fn_ei
+
+    !> Logarithmic integral li(x) = Ei(log(x)).
+    impure elemental function fn_li(x) result(e)
+        type(expr_t), intent(in) :: x
+        type(expr_t)             :: e
+        e = apply1("li", x)
+    end function fn_li
 
     !> Riemann zeta function zeta(s). The head is "zeta", as in SymPy.
     impure elemental function fn_zeta_e(s) result(e)
