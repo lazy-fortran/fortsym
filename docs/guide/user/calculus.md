@@ -23,9 +23,10 @@ title: Calculus
 | `factorial(n)` | n! as `gamma(n + 1)`, evaluated for an integer n |
 
 `dsolve` solves linear equations with constant coefficients of any order,
-linear first-order equations, and separable first-order equations
-f' = g(x) h(f). A forcing term is handled by variation of parameters. Every
-solution is substituted into the equation and checked.
+Euler-Cauchy equations sum c_k x^k f^(k) = g, linear first-order equations,
+separable equations f' = g(x) h(f), Bernoulli equations f' = A f + B f^n and
+exact equations M + N f' = 0. A forcing term is handled by variation of
+parameters. Every solution is substituted into the equation and checked.
 
 An integral, limit or sum without a proved closed form is refused, never
 returned unevaluated. [Derivatives](derivatives.html) covers gradients,
