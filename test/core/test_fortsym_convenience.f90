@@ -307,6 +307,15 @@ program test_fortsym_convenience
         call check("nullspace with sqrt(2) entries has one vector", good .and. &
             size(vectors, 2) == 1, failures)
     end block
+    value = simplify(sqrt(num(8)), ok=good)
+    call check("simplify takes square factors out of a root", &
+        good .and. value == 2*sqrt(num(2)), failures)
+    value = simplify(1/sqrt(num(2)), ok=good)
+    call check("simplify rationalises 1/sqrt(2)", good .and. value == sqrt(num(2))/2, &
+        failures)
+    value = simplify(1/(sqrt(num(2)) - 1), ok=good)
+    call check("simplify rationalises 1/(sqrt(2) - 1)", &
+        good .and. value == sqrt(num(2)) + 1, failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &
