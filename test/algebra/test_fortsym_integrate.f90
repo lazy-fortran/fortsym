@@ -23,7 +23,7 @@ program test_fortsym_integrate
     use fortsym_expr, only: expr_t, sym, num, rat, func, &
         operator(+), operator(-), operator(*), &
         operator(/), operator(**), &
-        sin, cos, exp, log, sqrt, sinh, cosh, tan, atan
+        sin, cos, exp, log, sqrt, sinh, cosh, tan, atan, asin
     use fortsym_eval, only: binding_t, eval_expr
     use fortsym_integrate, only: integrate
     implicit none
@@ -48,6 +48,7 @@ program test_fortsym_integrate
     call test_linear_substitution()
     call test_atan_and_asin()
     call test_partial_fractions()
+    call test_parts_and_quadratics()
     call test_symbolic_constant_factor()
     call test_negative_log_arguments()
     call test_log_dynamic_range()
@@ -277,6 +278,25 @@ contains
             (x + 1)/(x**2 - 1), 0.0_dp, 0.8_dp)
     end subroutine test_partial_fractions
 
+    !> Integration by parts with logarithms and inverse functions, linear
+    !> numerators over powers of quadratics, and substitutions u = x**d.
+    subroutine test_parts_and_quadratics()
+        call check_against_quadrature("int atan(x) dx", atan(x), 0.0_dp, 2.0_dp)
+        call check_against_quadrature("int x*atan(x) dx", x*atan(x), 0.0_dp, 2.0_dp)
+        call check_against_quadrature("int asin(x) dx", asin(x), 0.0_dp, 0.9_dp)
+        call check_against_quadrature("int x*log(x)**2 dx", x*log(x)**2, 0.5_dp, 2.0_dp)
+        call check_against_quadrature("int log(x**2+1) dx", log(x**2 + 1), 0.0_dp, 2.0_dp)
+        call check_against_quadrature("int 1/(x**3+1) dx", 1/(x**3 + 1), 0.0_dp, 2.0_dp)
+        call check_against_quadrature("int x/(x**4+1) dx", x/(x**4 + 1), 0.0_dp, 2.0_dp)
+        call check_against_quadrature("int 1/(x**2+1)**2 dx", 1/(x**2 + 1)**2, &
+            0.0_dp, 2.0_dp)
+        call check_against_quadrature("int (3*x+2)/(x**2+2*x+5)**2 dx", &
+            (3*x + 2)/(x**2 + 2*x + 5)**2, -1.0_dp, 2.0_dp)
+        call check_against_quadrature("int 1/(x**2-2) dx", 1/(x**2 - 2), -1.0_dp, 1.0_dp)
+        call check_against_quadrature("int x**3*exp(-x**2) dx", x**3*exp(-x**2), &
+            0.0_dp, 2.0_dp)
+    end subroutine test_parts_and_quadratics
+
     !> A symbol other than the integration variable is a constant. y is bound
     !> to 2.5 on both sides of the comparison, so a factor of y that went
     !> missing shows up as a factor-of-2.5 discrepancy.
@@ -421,13 +441,8 @@ contains
         ! Non-elementary: the error function is not in the rule set, and there
         ! is no substitution that reaches it from here.
         call refuses("int exp(x**2) dx", exp(x**2), "not linear")
-        ! Needs integration by parts with an inverse function.
-        call refuses("int x*atan(x) dx", x*atan(x), "parts")
         ! Needs a general substitution.
         call refuses("int sin(x**2) dx", sin(x**2), "not linear")
-        ! A rational term whose exact partial fractions still need a rule is
-        ! refused rather than being returned half-integrated.
-        call refuses("int 1/(x**2+1)**2 dx", 1/(x**2 + 1)**2, "quadratic")
         ! Symbolic exponent: -1 and everything else have different shapes.
         call refuses("int x**n dx", x**n, "symbolic exponent")
         ! Symbolic slope: y could be zero, and the symbolic check could not

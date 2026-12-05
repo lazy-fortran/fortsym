@@ -31,21 +31,24 @@ module fortsym_integrate
     !   * squares of sin and cos with a linear argument, via the double-angle
     !     identities;
     !   * an exponential with a constant base and a linear exponent;
-    !   * exact rational functions after partial-fraction decomposition, for
-    !     the factors whose resulting terms have an implemented primitive;
-    !     this includes repeated linear factors and irreducible quadratics in
-    !     the arctangent case.
+    !   * exact rational functions after partial-fraction decomposition:
+    !     repeated linear factors and (alpha*v + beta)/q**n for a quadratic q
+    !     with numeric coefficients, by the reduction formula in n;
+    !   * integration by parts for a polynomial times log(u)**n or an inverse
+    !     trigonometric or hyperbolic function;
+    !   * polynomials times exponentials, sines and cosines;
+    !   * the substitution u = g(x) for g an argument of a function, the base
+    !     of a power or a power x**d of the variable.
     !
     ! What is refused, and why:
     !
     !   * rational functions whose exact Apart result still contains a
-    !     numerator/denominator shape outside the rule set. Hermite reduction
-    !     (Bronstein, Symbolic Integration I, 2005, ch. 2) and the general
-    !     Rothstein--Trager logarithmic part remain outside this bounded
-    !     fragment; the verifier refuses rather than dropping a term.
-    !   * products of two non-exponential factors that both depend on the
-    !     variable. There is no integration by parts and no substitution beyond
-    !     the linear one.
+    !     denominator of degree three or more, or a quadratic with symbolic
+    !     coefficients. Hermite reduction (Bronstein, Symbolic Integration I,
+    !     2005, ch. 2) and the general Rothstein--Trager logarithmic part
+    !     remain outside this bounded fragment.
+    !   * products of factors that both depend on the variable outside the
+    !     shapes above.
     !   * a slope that is not provably nonzero. Dividing by a symbolic s is the
     !     one unsoundness the verifier cannot catch: F = f(s*v)/s differentiates
     !     back to the integrand *formally* even when s is zero, so the symbolic
@@ -218,6 +221,10 @@ contains
         case default
             why = "no rule for this expression shape"
         end select
+        if (.not. found .and. (e%kind() == NK_FUNC .or. e%kind() == NK_POW)) then
+            f = by_parts(eng, e, v, found, real_domain)
+            if (found) why = ""
+        end if
         if (.not. found) f = substitution(eng, e, v, found, why, real_domain)
     end function antiderivative
 
@@ -235,7 +242,7 @@ contains
         integer, parameter :: max_depth = 3
         integer, save :: depth = 0
         type(expr_t), allocatable :: candidates(:)
-        type(expr_t) :: u, slope, rest, inner
+        type(expr_t) :: u, slope, rest, inner, exponent
         character(:), allocatable :: reason
         integer :: k
 
@@ -252,6 +259,15 @@ contains
             ! make it so, as y in sin(y*x), and such a slope is skipped.
             if (slope == num(e%a, 0) .or. has_other_symbol(slope, v)) cycle
             rest = simplified(eng, subs(simplified(eng, e/slope), candidates(k), u))
+            ! x**4 is not structurally (x**2)**2, so a power candidate v**d is
+            ! also tried as v = u**(1/d). The verifier rejects a wrong branch.
+            if (has_var(rest, v) .and. candidates(k)%kind() == NK_POW) then
+                if (candidates(k)%arg(1) == v) then
+                    exponent = candidates(k)%arg(2)
+                    rest = simplified(eng, subs(simplified(eng, e/slope), v, &
+                        u**(1/exponent)))
+                end if
+            end if
             if (has_var(rest, v)) cycle
             inner = antiderivative(eng, rest, u, found, reason, real_domain)
             if (found) then
@@ -268,8 +284,8 @@ contains
     recursive subroutine inner_functions(e, v, list)
         type(expr_t), intent(in) :: e, v
         type(expr_t), allocatable, intent(inout) :: list(:)
-        type(expr_t) :: g
-        integer :: k
+        type(expr_t) :: g, exponent, power
+        integer :: k, n, d
         if (.not. has_var(e, v)) return
         g = e
         if (e%kind() == NK_FUNC .and. e%nargs() == 1) then
@@ -283,6 +299,18 @@ contains
         ! The function itself, as log(x) in log(x)/x.
         if (e%kind() == NK_FUNC) then
             if (.not. any_equal(list, e)) list = [list, e]
+        end if
+        ! v**d for each divisor d of n in v**n, as u = x**2 in x/(x**4 + 1).
+        if (e%kind() == NK_POW .and. g == v) then
+            exponent = e%arg(2)
+            if (exponent%kind() == NK_INT) then
+                n = int(min(abs(exponent%int_value()), 64_int64))
+                do d = 2, n
+                    if (mod(n, d) /= 0) cycle
+                    power = v**d
+                    if (.not. any_equal(list, power)) list = [list, power]
+                end do
+            end if
         end if
         do k = 1, e%nargs()
             call inner_functions(e%arg(k), v, list)
@@ -388,7 +416,9 @@ contains
                 if (found) return
                 f = exp_trig_polynomial(eng, e, v, found, real_domain)
                 if (found) return
-                f = polynomial_times_log(eng, e, v, found, real_domain)
+                f = by_parts(eng, e, v, found, real_domain)
+                if (found) return
+                f = linear_over_quadratic(eng, e, v, found, real_domain)
                 if (found) return
                 why = "product of "//itoa(n_active)// &
                     " factors that all depend on the variable: "// &
@@ -651,44 +681,106 @@ contains
         f = exp(a*v)*f
     end function exp_trig_monomial
 
-    !> P(x)*log(L) for a polynomial P: Q*log(L) - integral(Q*L'/L) with Q an
-    !> antiderivative of P.
-    recursive function polynomial_times_log(eng, e, v, found, real_domain) result(f)
+    !> Integration by parts, P*L = Q*L - integral(Q*L') with Q = integral(P),
+    !> for a polynomial P (or 1) and L one of log(u)**n with a natural n or an
+    !> inverse trigonometric or hyperbolic function. L' is algebraic in v or
+    !> carries log(u)**(n-1), so the remaining integral is simpler. A rational
+    !> remainder goes through partial fractions first.
+    recursive function by_parts(eng, e, v, found, real_domain) result(f)
         type(native_engine_t), intent(inout) :: eng
         type(expr_t),          intent(in)    :: e, v
         logical,               intent(out)   :: found
         logical,               intent(in)    :: real_domain
         type(expr_t)                         :: f
-        type(expr_t) :: polynomial, logarithm, factor, q, rest
+        integer, parameter :: max_depth = 6
+        integer, save :: depth = 0
+        type(expr_t), allocatable :: factors(:)
+        type(expr_t) :: polynomial, part, factor, q, rest, apart_form
+        type(engine_result_t) :: expanded
         character(:), allocatable :: reason
-        integer :: k, n_log
+        integer :: k, n_parts
+        logical :: apart_ok
 
         found = .false.
         f = num(e%a, 0)
+        if (depth >= max_depth) return
+        if (e%kind() == NK_MUL) then
+            allocate (factors(e%nargs()))
+            do k = 1, e%nargs()
+                factors(k) = e%arg(k)
+            end do
+        else
+            factors = [e]
+        end if
         polynomial = num(e%a, 1)
-        n_log = 0
-        do k = 1, e%nargs()
-            factor = e%arg(k)
-            if (factor%kind() == NK_FUNC .and. factor%nargs() == 1) then
-                if (chars(factor%name()) == "log" .and. has_var(factor, v)) then
-                    n_log = n_log + 1
-                    logarithm = factor
-                    cycle
-                end if
+        n_parts = 0
+        do k = 1, size(factors)
+            factor = factors(k)
+            if (parts_factor(factor, v)) then
+                n_parts = n_parts + 1
+                part = factor
+                cycle
             end if
             if (has_trig_or_exp(factor, v)) return
             ! Only a polynomial: P = 1/x would turn log(x)/x into itself.
             if (.not. polynomial_factor(factor, v)) return
             polynomial = polynomial*factor
         end do
-        if (n_log /= 1) return
+        if (n_parts /= 1) return
+        depth = depth + 1
         q = antiderivative(eng, polynomial, v, found, reason, real_domain)
-        if (.not. found) return
-        rest = antiderivative(eng, simplified(eng, q*diff(logarithm%arg(1), v)/ &
-            logarithm%arg(1)), v, found, reason, real_domain)
-        if (.not. found) return
-        f = simplified(eng, q*logarithm - rest)
-    end function polynomial_times_log
+        if (found) then
+            rest = simplified(eng, q*diff(part, v))
+            call poly_apart(e%a, rest, v, .true., apart_form, apart_ok, reason)
+            if (apart_ok) rest = simplified(eng, apart_form)
+            expanded = eng%expand(rest)
+            if (expanded%ok) rest = expanded%value
+            rest = antiderivative(eng, rest, v, found, reason, real_domain)
+            if (found) f = simplified(eng, q*part + distribute(eng, num(e%a, -1), rest))
+        end if
+        depth = depth - 1
+    end function by_parts
+
+    !> c*s with c distributed over the terms of a sum s, so that like terms of
+    !> the enclosing result can merge.
+    function distribute(eng, c, s) result(r)
+        type(native_engine_t), intent(inout) :: eng
+        type(expr_t),          intent(in)    :: c, s
+        type(expr_t)                         :: r
+        integer :: k
+        if (s%kind() /= NK_ADD) then
+            r = simplified(eng, c*s)
+            return
+        end if
+        r = simplified(eng, c*s%arg(1))
+        do k = 2, s%nargs()
+            r = r + simplified(eng, c*s%arg(k))
+        end do
+        r = simplified(eng, r)
+    end function distribute
+
+    !> log(u)**n with a natural n, or an inverse trigonometric or hyperbolic
+    !> function of u, for u depending on v.
+    logical function parts_factor(e, v) result(yes)
+        type(expr_t), intent(in) :: e, v
+        type(expr_t) :: base, exponent
+        yes = .false.
+        if (.not. has_var(e, v)) return
+        if (e%kind() == NK_POW) then
+            base = e%arg(1)
+            exponent = e%arg(2)
+            if (exponent%kind() /= NK_INT) return
+            if (exponent%int_value() < 1) return
+            if (base%kind() /= NK_FUNC .or. base%nargs() /= 1) return
+            yes = chars(base%name()) == "log"
+            return
+        end if
+        if (e%kind() /= NK_FUNC .or. e%nargs() /= 1) return
+        select case (chars(e%name()))
+        case ("log", "atan", "asin", "acos", "asinh", "acosh", "atanh")
+            yes = .true.
+        end select
+    end function parts_factor
 
     logical function is_exp(e) result(yes)
         type(expr_t), intent(in) :: e
@@ -936,6 +1028,13 @@ contains
             if (found) return
         end if
 
+        if (numeric_expo .and. expo%kind() == NK_INT) then
+            if (expo%int_value() < 0) then
+                f = linear_over_quadratic(eng, e, v, found, real_domain)
+                if (found) return
+            end if
+        end if
+
         call linear_in(eng, base, v, slope, offset, linear)
         if (.not. linear) then
             ! Keep the quadratic rule's reason when it applies: it names the
@@ -1056,6 +1155,115 @@ contains
         f = -asin(u)/sqrt(-c2)
         found = .true.
     end function integrate_quadratic
+
+    !> c (alpha*v + beta)/q**n for a quadratic q = c2*v**2 + c1*v + c0 with
+    !> numeric coefficients and discriminant D = c1**2 - 4 c2 c0. With
+    !> q' = 2 c2 v + c1 the numerator is A q' + B, A = alpha/(2 c2),
+    !> B = beta - A c1, and
+    !>   integral(q'/q) = log|q|,  integral(q'/q**n) = -1/((n-1) q**(n-1)),
+    !>   integral(1/q) = 2/sqrt(-D) atan(q'/sqrt(-D))                (D < 0),
+    !>                 = log|(q' - sqrt(D))/(q' + sqrt(D))|/sqrt(D)  (D > 0),
+    !>   integral(1/q**n) = q'/((n-1)(-D) q**(n-1))
+    !>                      + 2 c2 (2n-3)/((n-1)(-D)) integral(1/q**(n-1)).
+    function linear_over_quadratic(eng, e, v, found, real_domain) result(f)
+        type(native_engine_t), intent(inout) :: eng
+        type(expr_t),          intent(in)    :: e, v
+        logical,               intent(out)   :: found
+        logical,               intent(in)    :: real_domain
+        type(expr_t)                         :: f
+        type(expr_t), allocatable :: factors(:)
+        type(expr_t) :: coefficient, numerator, q, factor, exponent
+        type(expr_t) :: c2, c1, c0, alpha, beta, slope, a, b, qp, d, root, total
+        real(dp) :: v2, v1, v0, disc
+        logical :: quadratic, linear, n2, n1, n0, have_q, have_numerator
+        integer :: k, n, j
+
+        found = .false.
+        f = num(e%a, 0)
+        if (e%kind() == NK_MUL) then
+            allocate (factors(e%nargs()))
+            do k = 1, e%nargs()
+                factors(k) = e%arg(k)
+            end do
+        else
+            factors = [e]
+        end if
+        coefficient = num(e%a, 1)
+        numerator = num(e%a, 1)
+        have_q = .false.
+        have_numerator = .false.
+        n = 0
+        do k = 1, size(factors)
+            factor = factors(k)
+            if (.not. has_var(factor, v)) then
+                coefficient = coefficient*factor
+            else if (factor%kind() == NK_POW .and. .not. have_q) then
+                exponent = factor%arg(2)
+                if (exponent%kind() /= NK_INT) return
+                if (exponent%int_value() >= 0 .or. exponent%int_value() < -32) return
+                n = int(-exponent%int_value())
+                q = factor%arg(1)
+                have_q = .true.
+            else if (.not. have_numerator) then
+                numerator = factor
+                have_numerator = .true.
+            else
+                return
+            end if
+        end do
+        if (.not. have_q) return
+        call quadratic_in(eng, q, v, c2, c1, c0, quadratic)
+        if (.not. quadratic) return
+        call number_of(c2, v2, n2)
+        call number_of(c1, v1, n1)
+        call number_of(c0, v0, n0)
+        if (.not. (n2 .and. n1 .and. n0) .or. v2 == 0.0_dp) return
+        if (have_numerator) then
+            call linear_in(eng, numerator, v, slope, beta, linear)
+            if (.not. linear) return
+            alpha = slope
+        else
+            alpha = num(e%a, 0)
+            beta = num(e%a, 1)
+        end if
+        if (has_other_symbol(alpha, v) .or. has_other_symbol(beta, v)) return
+        ! The sign is read from the exact discriminant; a double root is left
+        ! to partial fractions.
+        d = simplified(eng, c1*c1 - 4*c2*c0)
+        if (d == num(e%a, 0)) return
+        call number_of(d, disc, n0)
+        if (.not. n0) return
+        qp = 2*c2*v + c1
+        a = simplified(eng, alpha/(2*c2))
+        b = simplified(eng, beta - a*c1)
+        ! integral(1/q)
+        if (disc < 0.0_dp) then
+            root = simplified(eng, sqrt(-d))
+            total = 2*atan(distribute(eng, 1/root, qp))/root
+        else
+            root = sqrt(d)
+            if (real_domain) then
+                total = log(abs((qp - root)/(qp + root)))/root
+            else
+                total = log((qp - root)/(qp + root))/root
+            end if
+        end if
+        do j = 2, n
+            total = qp/((j - 1)*(-d)*q**(j - 1)) + 2*c2*(2*j - 3)/((j - 1)*(-d))*total
+        end do
+        f = distribute(eng, coefficient*b, simplified(eng, total))
+        if (.not. (a == num(e%a, 0))) then
+            if (n > 1) then
+                total = -1/((n - 1)*q**(n - 1))
+            else if ((disc < 0.0_dp .and. v2 > 0.0_dp) .or. .not. real_domain) then
+                total = log(q)
+            else
+                total = log(abs(q))
+            end if
+            f = simplified(eng, f + simplified(eng, coefficient*a*total))
+        end if
+        found = .true.
+    end function linear_over_quadratic
 
     !> Standard antiderivatives, with the argument allowed to be linear in the
     !> variable. The linear substitution u = s*v + b contributes the 1/s; any
