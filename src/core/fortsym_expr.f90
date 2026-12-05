@@ -51,8 +51,8 @@ module fortsym_expr
               operator(**), operator(==), operator(/=)
     public :: sin, cos, tan, asin, acos, atan, atan2, &
               sinh, cosh, tanh, asinh, acosh, atanh, &
-              exp, log, sqrt, abs, erf, erfc, gamma, lambertw, besselj, besseli, &
-              besselk, legendrep, legendreq, elliptic_k, elliptic_e
+              exp, log, sqrt, abs, erf, erfc, gamma, lambertw, riemann_zeta, &
+              polylog, besselj, besseli, besselk, legendrep, legendreq, elliptic_k, elliptic_e
 
     integer, parameter :: dp = real64
 
@@ -165,6 +165,14 @@ module fortsym_expr
     interface erf; module procedure fn_erf; end interface
     interface lambertw
         module procedure fn_lambertw
+    end interface
+    interface riemann_zeta
+        module procedure fn_zeta_e
+        module procedure fn_zeta_i
+    end interface
+    interface polylog
+        module procedure fn_polylog_ee
+        module procedure fn_polylog_ie
     end interface
     interface erfc; module procedure fn_erfc; end interface
     interface gamma; module procedure fn_gamma; end interface
@@ -1195,6 +1203,36 @@ contains
         type(expr_t)             :: e
         e = apply1("LambertW", x)
     end function fn_lambertw
+
+    !> Riemann zeta function zeta(s). The head is "zeta", as in SymPy.
+    impure elemental function fn_zeta_e(s) result(e)
+        type(expr_t), intent(in) :: s
+        type(expr_t)             :: e
+        e = apply1("zeta", s)
+    end function fn_zeta_e
+
+    function fn_zeta_i(s) result(e)
+        integer, intent(in) :: s
+        type(expr_t)        :: e
+        e = apply1("zeta", num(s))
+    end function fn_zeta_i
+
+    !> Polylogarithm Li_s(z) = sum_{k>=1} z**k/k**s.
+    function fn_polylog_ee(s, z) result(e)
+        type(expr_t), intent(in) :: s, z
+        type(expr_t)             :: e
+        type(expr_t) :: args(2)
+        args(1) = s
+        args(2) = z
+        e = func("polylog", args)
+    end function fn_polylog_ee
+
+    function fn_polylog_ie(s, z) result(e)
+        integer, intent(in) :: s
+        type(expr_t), intent(in) :: z
+        type(expr_t)             :: e
+        e = polylog(num(z%a, s), z)
+    end function fn_polylog_ie
 
     impure elemental function fn_erfc(x) result(e)
         type(expr_t), intent(in) :: x

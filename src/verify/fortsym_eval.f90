@@ -252,7 +252,7 @@ contains
         ! index past the node's argument list, so a call with the wrong number of
         ! arguments has no value instead.
         if (name == "besselj" .or. name == "besseli" .or. name == "besselk" &
-            .or. name == "atan2" .or. name == "elliptic_k_log_a" .or. &
+            .or. name == "polylog" .or. name == "atan2" .or. name == "elliptic_k_log_a" .or. &
             name == "elliptic_k_log_b") then
             if (a%nargs_of(id) /= 2) then
                 defined = .false.
@@ -280,6 +280,15 @@ contains
             else
                 v = modified_bessel_k(order, y, defined)
             end if
+            return
+        end if
+
+        if (name == "polylog") then
+            x = ev(a, a%arg_of(id, 1), b, defined)
+            if (.not. defined) return
+            y = ev(a, a%arg_of(id, 2), b, defined)
+            if (.not. defined) return
+            v = polylog_real(x, y, defined)
             return
         end if
 
@@ -369,6 +378,8 @@ contains
         case ("abs");   v = abs(x)
         case ("erf");   v = erf(x)
         case ("erfc");  v = erfc(x)
+        case ("zeta")
+            v = zeta_real(x, defined)
         case ("LambertW")
             if (x < -exp(-1.0_dp)) then
                 defined = .false.
@@ -401,13 +412,138 @@ contains
         end select
     end function apply
 
-    !> Real integer-order modified Bessel I_n, evaluated without relying on a
-    !> compiler-specific intrinsic. The series is stable for the moderate
-    !> arguments used by the evaluator and preserves I_{-n}=I_n.
-    !> Complete elliptic integral K(m) (first) or E(m) (second kind) for
-    !> m < 1 by the arithmetic-geometric mean, DLMF 19.8.1 and 19.8.6:
-    !> K = pi/(2 M(1, sqrt(1-m))), E = K (1 - sum_n 2**(n-1) c_n**2),
-    !> c_0**2 = m, c_(n+1) = (a_n - g_n)/2.
+    !> Riemann zeta(s) for real s /= 1. For s >= 0 from the alternating
+    !> eta(s) = (1 - 2**(1-s)) zeta(s) by Borwein's algorithm 2 with n = 30,
+    !> error below 3/(3 + sqrt(8))**30 ~ 1e-23 relative to eta (P. Borwein,
+    !> CMS Conf. Proc. 27 (2000) 29). For s < 0 by the reflection
+    !> zeta(s) = 2**s pi**(s-1) sin(pi s/2) gamma(1-s) zeta(1-s), DLMF 25.4.1.
+    recursive function zeta_real(s, defined) result(z)
+        real(dp), intent(in) :: s
+        logical, intent(inout) :: defined
+        real(dp) :: z
+        integer, parameter :: n = 30
+        real(dp), parameter :: pi_dp = acos(-1.0_dp)
+        real(dp) :: d(0:n), term, eta, g
+        integer :: i, k
+        z = 0.0_dp
+        if (s == 1.0_dp) then
+            defined = .false.
+            return
+        end if
+        if (s < 0.0_dp) then
+            if (s == aint(s) .and. mod(s, 2.0_dp) == 0.0_dp) return
+            if (1.0_dp - s > 171.0_dp) then
+                defined = .false.
+                return
+            end if
+            g = gamma(1.0_dp - s)
+            z = 2.0_dp**s*pi_dp**(s - 1.0_dp)*sin(pi_dp*s/2.0_dp)*g*zeta_real(1.0_dp - s, defined)
+            return
+        end if
+        ! d_k = n sum_{i<=k} (n+i-1)! 4**i/((n-i)! (2i)!), built from the term ratio.
+        term = 1.0_dp/real(n, dp)
+        d(0) = real(n, dp)*term
+        do i = 1, n
+            term = term*4.0_dp*real(n + i - 1, dp)*real(n - i + 1, dp)/ &
+                (real(2*i - 1, dp)*real(2*i, dp))
+            d(i) = d(i - 1) + real(n, dp)*term
+        end do
+        eta = 0.0_dp
+        do k = n - 1, 0, -1
+            eta = eta + (-1.0_dp)**k*(d(k) - d(n))/real(k + 1, dp)**s
+        end do
+        eta = -eta/d(n)
+        z = -eta/expm1_dp((1.0_dp - s)*log(2.0_dp))
+    end function zeta_real
+
+    !> exp(x) - 1 without cancellation for small x: the rounding of
+    !> u = exp(x) cancels in (u - 1) x/log(u) (Kahan).
+    pure function expm1_dp(x) result(y)
+        real(dp), intent(in) :: x
+        real(dp) :: y, u
+        u = exp(x)
+        if (u == 1.0_dp) then
+            y = x
+        else if (abs(x) < 1.0_dp) then
+            y = (u - 1.0_dp)*x/log(u)
+        else
+            y = u - 1.0_dp
+        end if
+    end function expm1_dp
+
+    !> Polylogarithm Li_s(z) for real s and real -1 <= z <= 1 (z = 1 needs
+    !> s > 1). |z| <= 1/2 sums the series DLMF 25.12.10. For 1/2 < z < 1,
+    !> with mu = log(z), DLMF 25.12.12 for s not a positive integer,
+    !>   Li_s(e**mu) = gamma(1-s) (-mu)**(s-1) + sum_k zeta(s-k) mu**k/k!,
+    !> and for s = m a positive integer the limit of the same expansion,
+    !>   Li_m(e**mu) = mu**(m-1)/(m-1)! (H_(m-1) - log(-mu))
+    !>                 + sum_(k /= m-1) zeta(m-k) mu**k/k!,
+    !> both convergent for |mu| < 2 pi. -1 < z < -1/2 uses the duplication
+    !> Li_s(z) = 2**(1-s) Li_s(z**2) - Li_s(-z), and Li_s(-1) = -eta(s).
+    recursive function polylog_real(s, z, defined) result(v)
+        real(dp), intent(in) :: s, z
+        logical, intent(inout) :: defined
+        real(dp) :: v
+        real(dp) :: mu, power, term, previous, harmonic, zk
+        integer :: k, m
+        logical :: integer_order
+        v = 0.0_dp
+        if (z == 0.0_dp) return
+        if (z > 1.0_dp .or. z < -1.0_dp .or. (z == 1.0_dp .and. s <= 1.0_dp)) then
+            defined = .false.
+            return
+        end if
+        if (z == 1.0_dp) then
+            v = zeta_real(s, defined)
+        else if (z == -1.0_dp) then
+            if (s == 1.0_dp) then
+                v = -log(2.0_dp)
+            else
+                v = expm1_dp((1.0_dp - s)*log(2.0_dp))*zeta_real(s, defined)
+            end if
+        else if (z < -0.5_dp) then
+            v = 2.0_dp**(1.0_dp - s)*polylog_real(s, z*z, defined) - &
+                polylog_real(s, -z, defined)
+        else if (z <= 0.5_dp) then
+            zk = 1.0_dp
+            do k = 1, 5000
+                zk = zk*z
+                term = zk/real(k, dp)**s
+                v = v + term
+                if (abs(term) <= epsilon(1.0_dp)*abs(v) .and. k > -s) exit
+            end do
+        else
+            mu = log(z)
+            integer_order = s == aint(s) .and. s >= 1.0_dp
+            m = nint(s)
+            if (integer_order) then
+                harmonic = 0.0_dp
+                do k = 1, m - 1
+                    harmonic = harmonic + 1.0_dp/real(k, dp)
+                end do
+            else
+                v = gamma(1.0_dp - s)*(-mu)**(s - 1.0_dp)
+            end if
+            power = 1.0_dp
+            previous = huge(1.0_dp)
+            do k = 0, 200
+                if (k > 0) power = power*mu/real(k, dp)
+                if (integer_order .and. k == m - 1) then
+                    term = power*(harmonic - log(-mu))
+                else
+                    term = zeta_real(s - real(k, dp), defined)*power
+                end if
+                if (.not. defined) return
+                v = v + term
+                ! zeta vanishes at the negative even integers, so one zero term
+                ! does not end the series.
+                if (k > max(m, 0) + 2 .and. abs(term) + abs(previous) <= &
+                    epsilon(1.0_dp)*abs(v)) exit
+                previous = term
+            end do
+        end if
+    end function polylog_real
+
     !> The principal branch of W(x)*exp(W(x)) = x for x >= -1/e by Halley's
     !> iteration, started from the branch-point series near -1/e, from
     !> log(1 + x) for moderate x and from log(x) - log(log(x)) for large x.
@@ -435,6 +571,13 @@ contains
         end do
     end function lambert_w0
 
+    !> Real integer-order modified Bessel I_n, evaluated without relying on a
+    !> compiler-specific intrinsic. The series is stable for the moderate
+    !> arguments used by the evaluator and preserves I_{-n}=I_n.
+    !> Complete elliptic integral K(m) (first) or E(m) (second kind) for
+    !> m < 1 by the arithmetic-geometric mean, DLMF 19.8.1 and 19.8.6:
+    !> K = pi/(2 M(1, sqrt(1-m))), E = K (1 - sum_n 2**(n-1) c_n**2),
+    !> c_0**2 = m, c_(n+1) = (a_n - g_n)/2.
     pure function complete_elliptic(m, first_kind) result(value)
         real(dp), intent(in) :: m
         logical, intent(in) :: first_kind

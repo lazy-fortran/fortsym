@@ -2777,6 +2777,16 @@ contains
             call b%append("\right)}")
             return
         end if
+        if (name == "polylog" .and. a%nargs_of(id) == 2) then
+            call b%append("\operatorname{Li}_{")
+            call emit_latex(b, a, a%arg_of(id, 1), PREC_ADD, symbol_names, &
+                symbol_values)
+            call b%append("}{\left(")
+            call emit_latex(b, a, a%arg_of(id, 2), PREC_ADD, symbol_names, &
+                symbol_values)
+            call b%append("\right)}")
+            return
+        end if
         if (name == "besselj" .and. a%nargs_of(id) == 2) then
             call b%append("J_{")
             call emit_latex(b, a, a%arg_of(id, 1), PREC_ADD, symbol_names, &
@@ -2856,6 +2866,7 @@ contains
         case ("erf"); rendered = "operatorname{erf}"
         case ("erfc"); rendered = "operatorname{erfc}"
         case ("LambertW"); rendered = "operatorname{W}"
+        case ("zeta"); rendered = "zeta"
         case ("gamma"); rendered = "Gamma"
         case ("elliptic_k"); rendered = "operatorname{K}"
         case ("elliptic_e"); rendered = "operatorname{E}"

@@ -168,9 +168,9 @@ contains
         character(:), allocatable :: why
 
         args(1) = num(arena, 2)
-        e = func("zeta", args)
+        e = func("psi", args)
         call numeric_value(e, v, good, why)
-        call ok("unknown head zeta is refused", .not. good)
+        call ok("unknown head psi is refused", .not. good)
     end subroutine test_unknown_head_refused
 
     !> The defining property of numeric_text: the string reads back as the same

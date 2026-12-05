@@ -1533,6 +1533,155 @@ contains
     !> Gamma(order/2) for odd order: sqrt(pi) times the exact rational
     !> (2m)!/(4**m m!) at m + 1/2, and (-4)**k k!/(2k)! at 1/2 - k. Left
     !> unevaluated when the rational would leave int64.
+    !> Bernoulli numbers B_0 .. B_m (B_1 = -1/2) as exact arena numbers from
+    !> sum_(j=0)^(n) binomial(n+1, j) B_j = 0. The odd ones past B_1 vanish.
+    recursive subroutine bernoulli_ids(a, m, b)
+        type(arena_t), intent(inout) :: a
+        integer(int64), intent(in)   :: m
+        integer, intent(out)         :: b(0:m)
+        integer(int64) :: n, j, bin, g
+        integer :: acc
+        b(0) = a%int(1_int64)
+        do n = 1_int64, m
+            if (n > 1_int64 .and. mod(n, 2_int64) == 1_int64) then
+                b(n) = a%int(0_int64)
+                cycle
+            end if
+            acc = a%int(0_int64)
+            bin = 1_int64
+            do j = 0_int64, n - 1_int64
+                if (j > 0_int64) then
+                    ! binomial(n+1, j) = binomial(n+1, j-1) (n+2-j)/j, divided first.
+                    g = gcd_i64(bin, j)
+                    bin = (bin/g)*((n + 2_int64 - j)/(j/g))
+                end if
+                if (j > 1_int64 .and. mod(j, 2_int64) == 1_int64) cycle
+                acc = simplify_add(a, [acc, simplify_mul(a, [a%int(bin), b(j)])])
+            end do
+            b(n) = simplify_mul(a, [a%rat(-1_int64, n + 1_int64), acc])
+        end do
+    end subroutine bernoulli_ids
+
+    !> zeta(n) for integer n, DLMF 25.6.1-25.6.3: zeta(0) = -1/2, zeta(1) = zoo,
+    !> zeta(2m) = (-1)**(m+1) B_2m (2 pi)**(2m)/(2 (2m)!), zeta(-n) = -B_(n+1)/(n+1)
+    !> for n >= 1. Odd n >= 3 stay unevaluated, as do orders past 60, where
+    !> the int64 binomials of the Bernoulli recurrence would overflow.
+    recursive subroutine exact_zeta_value(a, s, out, ok)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in)          :: s
+        integer, intent(out)         :: out
+        logical, intent(out)         :: ok
+        integer(int64) :: n, den, k
+        integer, allocatable :: b(:), factors(:)
+        logical :: exact
+        out = 0
+        ok = .false.
+        call exact_value(a, s, n, den, exact)
+        if (.not. exact .or. den /= 1_int64 .or. abs(n) > 60_int64) return
+        ok = .true.
+        if (n == 0_int64) then
+            out = a%rat(-1_int64, 2_int64)
+        else if (n == 1_int64) then
+            out = a%const("zoo")
+        else if (n < 0_int64 .and. mod(n, 2_int64) == 0_int64) then
+            out = a%int(0_int64)
+        else if (n < 0_int64) then
+            allocate (b(0:1_int64 - n))
+            call bernoulli_ids(a, 1_int64 - n, b)
+            out = simplify_mul(a, [a%rat(-1_int64, 1_int64 - n), b(1_int64 - n)])
+        else if (mod(n, 2_int64) == 0_int64) then
+            allocate (b(0:n), factors(n + 3_int64))
+            call bernoulli_ids(a, n, b)
+            ! (2 pi)**n/(2 n!) = (1/2) prod_(k=1..n) (2/k) pi**n
+            do k = 1_int64, n
+                factors(k) = a%rat(2_int64, k)
+            end do
+            factors(n + 1_int64) = a%rat(merge(1_int64, -1_int64, mod(n/2_int64, 2_int64) == 1_int64), &
+                2_int64)
+            factors(n + 2_int64) = b(n)
+            factors(n + 3_int64) = a%pow(a%const("pi"), a%int(n))
+            out = simplify_mul(a, factors)
+        else
+            ok = .false.
+        end if
+    end subroutine exact_zeta_value
+
+    !> Closed forms of Li_s(z) (DLMF 25.12): Li_s(0) = 0, Li_s(1) = zeta(s),
+    !> Li_s(-1) = (2**(1-s) - 1) zeta(s) and -log(2) at s = 1, Li_1(z) = -log(1-z),
+    !> Li_(-n)(z) = z A_n(z)/(1-z)**(n+1) with the Eulerian polynomial A_n
+    !> (A_0 = 1), and Li_2(1/2) = pi**2/12 - log(2)**2/2.
+    recursive subroutine exact_polylog_value(a, args, out, ok)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in)          :: args(2)
+        integer, intent(out)         :: out
+        logical, intent(out)         :: ok
+        integer(int64) :: n, den, zn, zd, k, j
+        integer(int64), allocatable :: eulerian(:), next(:)
+        integer, allocatable :: terms(:)
+        integer :: z, one_minus_z, arg1(1), log2
+        logical :: exact, z_exact
+        out = 0
+        ok = .false.
+        z = args(2)
+        if (is_zero_id(a, z)) then
+            out = a%int(0_int64)
+            ok = .true.
+            return
+        end if
+        call exact_value(a, z, zn, zd, z_exact)
+        if (z_exact .and. zn == 1_int64 .and. zd == 1_int64) then
+            arg1(1) = args(1)
+            out = simplify_function(a, "zeta", arg1)
+            ok = .true.
+            return
+        end if
+        call exact_value(a, args(1), n, den, exact)
+        if (.not. exact .or. den /= 1_int64) return
+        arg1(1) = a%int(2_int64)
+        if (z_exact .and. zn == -1_int64 .and. zd == 1_int64) then
+            log2 = simplify_function(a, "log", arg1)
+            if (n == 1_int64) then
+                out = simplify_mul(a, [a%int(-1_int64), log2])
+            else
+                arg1(1) = args(1)
+                out = simplify_mul(a, [simplify_add(a, [simplify_power(a, a%int(2_int64), &
+                    a%int(1_int64 - n)), a%int(-1_int64)]), simplify_function(a, "zeta", arg1)])
+            end if
+            ok = .true.
+        else if (z_exact .and. n == 2_int64 .and. zn == 1_int64 .and. zd == 2_int64) then
+            log2 = simplify_function(a, "log", arg1)
+            out = simplify_add(a, [simplify_mul(a, [a%rat(1_int64, 12_int64), &
+                a%pow(a%const("pi"), a%int(2_int64))]), simplify_mul(a, &
+                [a%rat(-1_int64, 2_int64), simplify_power(a, log2, a%int(2_int64))])])
+            ok = .true.
+        else if (n == 1_int64) then
+            arg1(1) = simplify_add(a, [a%int(1_int64), simplify_mul(a, [a%int(-1_int64), z])])
+            out = simplify_mul(a, [a%int(-1_int64), simplify_function(a, "log", arg1)])
+            ok = .true.
+        else if (n <= 0_int64 .and. n >= -20_int64) then
+            ! A(m, k) = (k+1) A(m-1, k) + (m-k) A(m-1, k-1), A(0, 0) = 1.
+            allocate (eulerian(0:-n), next(0:-n), terms(0:-n))
+            eulerian = 0_int64
+            eulerian(0) = 1_int64
+            do j = 1_int64, -n
+                next = 0_int64
+                do k = 0_int64, j - 1_int64
+                    next(k) = (k + 1_int64)*eulerian(k)
+                    if (k > 0_int64) next(k) = next(k) + (j - k)*eulerian(k - 1_int64)
+                end do
+                eulerian = next
+            end do
+            do k = 0_int64, max(-n - 1_int64, 0_int64)
+                terms(k) = simplify_mul(a, [a%int(eulerian(k)), &
+                    simplify_power(a, z, a%int(k + 1_int64))])
+            end do
+            one_minus_z = simplify_add(a, [a%int(1_int64), simplify_mul(a, [a%int(-1_int64), z])])
+            out = simplify_mul(a, [simplify_add(a, terms(0:max(-n - 1_int64, 0_int64))), &
+                simplify_power(a, one_minus_z, a%int(n - 1_int64))])
+            ok = .true.
+        end if
+    end subroutine exact_polylog_value
+
     subroutine half_integer_gamma(a, order, out)
         type(arena_t), intent(inout) :: a
         integer(int64), intent(in)   :: order
@@ -3846,7 +3995,7 @@ contains
         out = a%pow(base, exponent_id)
     end function simplify_power
 
-    function simplify_function(a, name, args) result(out)
+    recursive function simplify_function(a, name, args) result(out)
         type(arena_t), intent(inout) :: a
         character(*),  intent(in)    :: name
         integer,       intent(in)    :: args(:)
@@ -4010,6 +4159,14 @@ contains
                         end if
                     end if
                 end if
+            end if
+        case ("zeta")
+            call exact_zeta_value(a, args(1), trig_constant, trig_constant_ok)
+            if (trig_constant_ok) out = trig_constant
+        case ("polylog")
+            if (size(args) == 2) then
+                call exact_polylog_value(a, args, trig_constant, trig_constant_ok)
+                if (trig_constant_ok) out = trig_constant
             end if
         case ("LambertW")
             ! W(0) = 0, W(e) = 1, W(-1/e) = -1
