@@ -2436,16 +2436,35 @@ contains
         integer, intent(in) :: id, context
         type(str_t), intent(in) :: symbol_names(:), symbol_values(:)
         logical, intent(in) :: magnitude
-        integer :: k, base, expo, denominator_count, numerator_count
+        integer :: k, base, expo, nnum, nden, factor
+        integer(int64) :: coefficient_num, coefficient_den
+        integer, allocatable :: numer(:), denom(:), powers(:)
         logical :: negative, first, wrap
 
-        denominator_count = 0
-        numerator_count = 0
+        ! The coefficient goes first, and a rational coefficient p/q puts p in
+        ! the numerator and q in the denominator: \frac{3\,x}{2}.
+        allocate (numer(a%nargs_of(id)), denom(a%nargs_of(id)), powers(a%nargs_of(id)))
+        nnum = 0
+        nden = 0
+        coefficient_num = 1_int64
+        coefficient_den = 1_int64
         do k = 1, a%nargs_of(id)
-            if (latex_reciprocal(a, a%arg_of(id, k), base, expo)) then
-                denominator_count = denominator_count + 1
+            factor = a%arg_of(id, k)
+            if (latex_reciprocal(a, factor, base, expo)) then
+                nden = nden + 1
+                denom(nden) = base
+                powers(nden) = -expo
+            else if (a%kind_of(factor) == NK_INT .or. a%kind_of(factor) == NK_RAT) then
+                if (coefficient_num == 1_int64 .and. coefficient_den == 1_int64) then
+                    coefficient_num = abs(a%num_of(factor))
+                    coefficient_den = a%den_of(factor)
+                else
+                    nnum = nnum + 1
+                    numer(nnum) = factor
+                end if
             else
-                numerator_count = numerator_count + 1
+                nnum = nnum + 1
+                numer(nnum) = factor
             end if
         end do
 
@@ -2455,49 +2474,40 @@ contains
         if (wrap) call b%append("\left(")
         if (negative) call b%append("-")
 
-        if (denominator_count > 0) then
-            call b%append("\frac{")
-            first = .true.
-            do k = 1, a%nargs_of(id)
-                if (latex_reciprocal(a, a%arg_of(id, k), base, expo)) cycle
-                if (latex_minus_one(a, a%arg_of(id, k)) .and. &
-                    a%nargs_of(id) > 1) cycle
-                if (.not. first) call b%append("\,")
-                call emit_latex(b, a, a%arg_of(id, k), PREC_MUL, symbol_names, &
-                    symbol_values, magnitude=.true.)
-                first = .false.
-            end do
-            if (first) call b%append("1")
+        if (nden > 0 .or. coefficient_den /= 1_int64) call b%append("\frac{")
+        first = .true.
+        if (coefficient_num /= 1_int64) then
+            call b%append(chars(str(coefficient_num)))
+            first = .false.
+        end if
+        do k = 1, nnum
+            if (.not. first) call b%append("\,")
+            call emit_latex(b, a, numer(k), PREC_MUL, symbol_names, symbol_values, &
+                magnitude=latex_numeric_negative(a, numer(k)))
+            first = .false.
+        end do
+        if (first) call b%append("1")
+        if (nden > 0 .or. coefficient_den /= 1_int64) then
             call b%append("}{")
             first = .true.
-            do k = 1, a%nargs_of(id)
-                if (.not. latex_reciprocal(a, a%arg_of(id, k), base, expo)) cycle
+            if (coefficient_den /= 1_int64) then
+                call b%append(chars(str(coefficient_den)))
+                first = .false.
+            end if
+            ! Inside \frac a lone divisor needs no parentheses.
+            do k = 1, nden
                 if (.not. first) call b%append("\,")
-                call emit_latex(b, a, base, PREC_POW, symbol_names, symbol_values)
-                if (expo < -1) then
-                    call b%append("^{"//int_text(-expo)//"}")
+                if (powers(k) > 1) then
+                    call emit_latex(b, a, denom(k), PREC_POW, symbol_names, symbol_values)
+                    call b%append("^{"//int_text(powers(k))//"}")
+                else if (nden == 1 .and. coefficient_den == 1_int64) then
+                    call emit_latex(b, a, denom(k), 0, symbol_names, symbol_values)
+                else
+                    call emit_latex(b, a, denom(k), PREC_MUL, symbol_names, symbol_values)
                 end if
                 first = .false.
             end do
             call b%append("}")
-        else
-            first = .true.
-            do k = 1, a%nargs_of(id)
-                if (latex_minus_one(a, a%arg_of(id, k)) .and. &
-                    a%nargs_of(id) > 1) then
-                    cycle
-                else if (latex_numeric_negative(a, a%arg_of(id, k))) then
-                    if (.not. first) call b%append("\,")
-                    call emit_latex(b, a, a%arg_of(id, k), PREC_MUL, &
-                        symbol_names, symbol_values, magnitude=.true.)
-                else
-                    if (.not. first) call b%append("\,")
-                    call emit_latex(b, a, a%arg_of(id, k), PREC_MUL, &
-                        symbol_names, symbol_values)
-                end if
-                first = .false.
-            end do
-            if (first) call b%append("1")
         end if
         if (wrap) call b%append("\right)")
     end subroutine emit_latex_product

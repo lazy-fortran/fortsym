@@ -1,7 +1,7 @@
 module fortsym
     ! The short public Fortran surface. Explicit arenas and the lower-level
     ! modules remain available for callers that need independent state.
-    use, intrinsic :: iso_fortran_env, only: int64
+    use, intrinsic :: iso_fortran_env, only: int64, real64
     use fortsym_arena, only: arena_t, node_kind_name, &
         NK_INT, NK_RAT, NK_REAL, NK_SYM, NK_CONST, NK_ADD, NK_MUL, NK_POW, &
         NK_FUNC, NK_BIG_INT, NK_BIG_RAT, NK_BIG_REAL, NK_ALGEBRAIC
@@ -42,7 +42,7 @@ module fortsym
         complex_arg_of => arg_of, complex_abs_of => abs_of, &
         complex_expand_expr => complex_expand
     use fortsym_kernel, only: kernel_spec_t, emit_kernel, kernel, KERNEL_SUBROUTINE
-    use fortsym_print, only: print_expr
+    use fortsym_print, only: print_expr, print_expr_latex
     use fortsym_integrate_adapter, only: verified_antiderivative
     use fortsym_defint, only: definite_integral
     use fortsym_limits, only: limit_value_t, limit_point_t, finite_point, &
@@ -280,7 +280,7 @@ module fortsym
     public :: subs, diff, integrate, limit, summation, product, simplify, refine, &
         expand, factor, cancel, apart, together, collect, &
         series, series_coeff, solve, linsolve, det, minor, rank, inv, &
-        nullspace, rref, matmul, operation_count, free_symbols
+        nullspace, rref, matmul, evalf, latex, operation_count, free_symbols
     public :: re_part, im_part, conjugate, arg_of, abs_of, complex_expand
     public :: kernel_spec_t, emit_kernel, kernel, KERNEL_SUBROUTINE
     public :: write(formatted)
@@ -1761,6 +1761,31 @@ contains
             end do
         end do
     end function as_matrix
+
+    !> The real value of a closed expression, such as sqrt(2) + pi.
+    function evalf(expression, ok, message) result(value)
+        type(expr_t), intent(in) :: expression
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        real(real64) :: value
+        logical :: good
+        character(:), allocatable :: why
+
+        call require_valid("evalf", expression)
+        call numeric_value(expression, value, good, why)
+        call settle("evalf", good, why, ok, message)
+    end function evalf
+
+    !> The expression as LaTeX math, without delimiters.
+    function latex(expression) result(text)
+        type(expr_t), intent(in) :: expression
+        character(:), allocatable :: text
+
+        type(str_t) :: no_names(0)
+
+        call require_valid("latex", expression)
+        text = chars(print_expr_latex(expression, no_names, no_names))
+    end function latex
 
     subroutine settle(operation, good, why, ok, message)
         character(*), intent(in) :: operation
