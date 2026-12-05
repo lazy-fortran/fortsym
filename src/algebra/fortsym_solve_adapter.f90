@@ -7,7 +7,10 @@ module fortsym_solve_adapter
     ! reported by root_count after full polynomial verification succeeds.
     use fortsym_arena, only: arena_t, NK_FUNC, NK_SYM
     use fortsym_engine, only: engine_t, engine_result_t
-    use fortsym_expr, only: expr_t, operator(-)
+    use fortsym_expr, only: expr_t, num, sqrt, operator(+), operator(-), operator(*), &
+        operator(/), operator(**), operator(==)
+    use fortsym_diff, only: diff
+    use fortsym_subs, only: subs
     use fortsym_polysolve, only: solve_polynomial
     use fortsym_solve_rational, only: solve_rational_polynomial
     use fortsym_solve_transcendental, only: solve_transcendental
@@ -84,6 +87,8 @@ contains
         ! verified linear case, including expressions such as x + a.
         scalar = engine%solve(residual, variable)
         if (.not. scalar%ok) then
+            call symbolic_quadratic(engine, residual, variable, roots, root_count, ok)
+            if (ok) return
             call solve_transcendental(a, engine, residual, variable, &
                 calculate_solve, roots, root_count, ok, transcendental_why)
             if (ok) return
@@ -99,6 +104,70 @@ contains
         ok = .true.
         why = ""
     end subroutine calculate_solve
+
+    !> a*x**2 + b*x + c = 0 with a, b, c free of x and a /= 0:
+    !> x = (-b +- sqrt(b**2 - 4*a*c))/(2*a), one root when the
+    !> discriminant vanishes.
+    subroutine symbolic_quadratic(engine, residual, x, roots, root_count, ok)
+        class(engine_t), intent(inout) :: engine
+        type(expr_t), intent(in) :: residual, x
+        type(expr_t), allocatable, intent(inout) :: roots(:)
+        integer, intent(out) :: root_count
+        logical, intent(out) :: ok
+        type(expr_t) :: expanded, c2, c1, c0, discriminant, check
+        type(engine_result_t) :: r
+        integer :: k
+
+        ok = .false.
+        root_count = 0
+        r = engine%expand(residual)
+        if (.not. r%ok) return
+        expanded = r%value
+        c2 = simplified(engine, diff(diff(expanded, x), x)/2)
+        if (depends(c2, x) .or. c2 == num(x%a, 0)) return
+        c1 = simplified(engine, subs(diff(expanded, x), x, num(x%a, 0)))
+        c0 = simplified(engine, subs(expanded, x, num(x%a, 0)))
+        if (depends(c1, x) .or. depends(c0, x)) return
+        ! Degree 2 exactly: the expansion equals c2*x**2 + c1*x + c0.
+        check = simplified(engine, expanded - (c2*x**2 + c1*x + c0))
+        if (.not. (check == num(x%a, 0))) return
+        discriminant = simplified(engine, c1**2 - 4*c2*c0)
+        if (allocated(roots)) deallocate (roots)
+        if (discriminant == num(x%a, 0)) then
+            roots = [simplified(engine, -c1/(2*c2))]
+        else
+            roots = [simplified(engine, (-c1 - sqrt(discriminant))/(2*c2)), &
+                simplified(engine, (-c1 + sqrt(discriminant))/(2*c2))]
+        end if
+        root_count = size(roots)
+        do k = 1, root_count
+            if (depends(roots(k), x)) return
+        end do
+        ok = .true.
+    end subroutine symbolic_quadratic
+
+    function simplified(engine, e) result(s)
+        class(engine_t), intent(inout) :: engine
+        type(expr_t), intent(in) :: e
+        type(expr_t) :: s
+        type(engine_result_t) :: r
+        r = engine%simplify(e)
+        s = e
+        if (r%ok) s = r%value
+    end function simplified
+
+    recursive logical function depends(e, var) result(yes)
+        type(expr_t), intent(in) :: e, var
+        integer :: k
+        yes = e == var
+        if (yes) return
+        do k = 1, e%nargs()
+            if (depends(e%arg(k), var)) then
+                yes = .true.
+                return
+            end if
+        end do
+    end function depends
 
     subroutine calculate_solveset(a, engine, equation, variable, roots, &
             root_count, excluded_roots, excluded_count, ok, why)
