@@ -551,20 +551,20 @@ contains
     !> equal indices mean the same expression tree. It is *not* mathematical
     !> equality -- `x + x` and `2*x` are different structures. Deciding those
     !> equal is what the zero test is for.
-    pure function eq_ee(x, y) result(yes)
+    pure elemental function eq_ee(x, y) result(yes)
         type(expr_t), intent(in) :: x, y
         logical                  :: yes
         yes = is_valid(x) .and. is_valid(y) .and. same_arena(x, y) .and. &
             x%id == y%id
     end function eq_ee
 
-    pure function ne_ee(x, y) result(yes)
+    pure elemental function ne_ee(x, y) result(yes)
         type(expr_t), intent(in) :: x, y
         logical                  :: yes
         yes = .not. eq_ee(x, y)
     end function ne_ee
 
-    function add_ee(x, y) result(e)
+    impure elemental function add_ee(x, y) result(e)
         type(expr_t), intent(in) :: x, y
         type(expr_t)             :: e
         integer :: pair(2)
@@ -575,7 +575,7 @@ contains
         e%generation = x%generation
     end function add_ee
 
-    function plus_e(x) result(e)
+    impure elemental function plus_e(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = x
@@ -584,13 +584,13 @@ contains
     !> Subtraction is addition of a negation; there is no separate node kind, so
     !> `a - b` and `a + (-1)*b` intern alike and no printer has to handle two
     !> shapes for one operation.
-    function sub_ee(x, y) result(e)
+    impure elemental function sub_ee(x, y) result(e)
         type(expr_t), intent(in) :: x, y
         type(expr_t)             :: e
         e = add_ee(x, neg_e(y))
     end function sub_ee
 
-    function neg_e(x) result(e)
+    impure elemental function neg_e(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         integer :: pair(2)
@@ -601,7 +601,7 @@ contains
         e%generation = x%generation
     end function neg_e
 
-    function mul_ee(x, y) result(e)
+    impure elemental function mul_ee(x, y) result(e)
         type(expr_t), intent(in) :: x, y
         type(expr_t)             :: e
         integer :: pair(2)
@@ -614,7 +614,7 @@ contains
 
     !> Division is multiplication by a reciprocal power, for the same reason
     !> subtraction is addition of a negation.
-    function div_ee(x, y) result(e)
+    impure elemental function div_ee(x, y) result(e)
         type(expr_t), intent(in) :: x, y
         type(expr_t)             :: e
         integer :: inv, pair(2)
@@ -626,7 +626,7 @@ contains
         e%generation = x%generation
     end function div_ee
 
-    function pow_ee(x, y) result(e)
+    impure elemental function pow_ee(x, y) result(e)
         type(expr_t), intent(in) :: x, y
         type(expr_t)             :: e
         e%a => x%a
@@ -656,126 +656,126 @@ contains
         e%generation = a%generation_value()
     end function lift_real
 
-    function add_ei(x, v) result(e)
+    impure elemental function add_ei(x, v) result(e)
         type(expr_t), intent(in) :: x
         integer, intent(in) :: v
         type(expr_t)             :: e
         e = add_ee(x, lift_int(x%a, v))
     end function add_ei
 
-    function add_ie(v, x) result(e)
+    impure elemental function add_ie(v, x) result(e)
         integer, intent(in) :: v
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = add_ee(lift_int(x%a, v), x)
     end function add_ie
 
-    function add_er(x, v) result(e)
+    impure elemental function add_er(x, v) result(e)
         type(expr_t), intent(in) :: x
         real(dp), intent(in) :: v
         type(expr_t)             :: e
         e = add_ee(x, lift_real(x%a, v))
     end function add_er
 
-    function add_re(v, x) result(e)
+    impure elemental function add_re(v, x) result(e)
         real(dp), intent(in) :: v
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = add_ee(lift_real(x%a, v), x)
     end function add_re
 
-    function sub_ei(x, v) result(e)
+    impure elemental function sub_ei(x, v) result(e)
         type(expr_t), intent(in) :: x
         integer, intent(in) :: v
         type(expr_t)             :: e
         e = sub_ee(x, lift_int(x%a, v))
     end function sub_ei
 
-    function sub_ie(v, x) result(e)
+    impure elemental function sub_ie(v, x) result(e)
         integer, intent(in) :: v
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = sub_ee(lift_int(x%a, v), x)
     end function sub_ie
 
-    function sub_er(x, v) result(e)
+    impure elemental function sub_er(x, v) result(e)
         type(expr_t), intent(in) :: x
         real(dp), intent(in) :: v
         type(expr_t)             :: e
         e = sub_ee(x, lift_real(x%a, v))
     end function sub_er
 
-    function sub_re(v, x) result(e)
+    impure elemental function sub_re(v, x) result(e)
         real(dp), intent(in) :: v
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = sub_ee(lift_real(x%a, v), x)
     end function sub_re
 
-    function mul_ei(x, v) result(e)
+    impure elemental function mul_ei(x, v) result(e)
         type(expr_t), intent(in) :: x
         integer, intent(in) :: v
         type(expr_t)             :: e
         e = mul_ee(x, lift_int(x%a, v))
     end function mul_ei
 
-    function mul_ie(v, x) result(e)
+    impure elemental function mul_ie(v, x) result(e)
         integer, intent(in) :: v
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = mul_ee(lift_int(x%a, v), x)
     end function mul_ie
 
-    function mul_er(x, v) result(e)
+    impure elemental function mul_er(x, v) result(e)
         type(expr_t), intent(in) :: x
         real(dp), intent(in) :: v
         type(expr_t)             :: e
         e = mul_ee(x, lift_real(x%a, v))
     end function mul_er
 
-    function mul_re(v, x) result(e)
+    impure elemental function mul_re(v, x) result(e)
         real(dp), intent(in) :: v
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = mul_ee(lift_real(x%a, v), x)
     end function mul_re
 
-    function div_ei(x, v) result(e)
+    impure elemental function div_ei(x, v) result(e)
         type(expr_t), intent(in) :: x
         integer, intent(in) :: v
         type(expr_t)             :: e
         e = div_ee(x, lift_int(x%a, v))
     end function div_ei
 
-    function div_ie(v, x) result(e)
+    impure elemental function div_ie(v, x) result(e)
         integer, intent(in) :: v
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = div_ee(lift_int(x%a, v), x)
     end function div_ie
 
-    function div_er(x, v) result(e)
+    impure elemental function div_er(x, v) result(e)
         type(expr_t), intent(in) :: x
         real(dp), intent(in) :: v
         type(expr_t)             :: e
         e = div_ee(x, lift_real(x%a, v))
     end function div_er
 
-    function div_re(v, x) result(e)
+    impure elemental function div_re(v, x) result(e)
         real(dp), intent(in) :: v
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = div_ee(lift_real(x%a, v), x)
     end function div_re
 
-    function pow_ei(x, v) result(e)
+    impure elemental function pow_ei(x, v) result(e)
         type(expr_t), intent(in) :: x
         integer, intent(in) :: v
         type(expr_t)             :: e
         e = pow_ee(x, lift_int(x%a, v))
     end function pow_ei
 
-    function pow_er(x, v) result(e)
+    impure elemental function pow_er(x, v) result(e)
         type(expr_t), intent(in) :: x
         real(dp), intent(in) :: v
         type(expr_t)             :: e
@@ -795,37 +795,37 @@ contains
         e%generation = x%generation
     end function apply1
 
-    function fn_sin(x) result(e)
+    impure elemental function fn_sin(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("sin", x)
     end function fn_sin
 
-    function fn_cos(x) result(e)
+    impure elemental function fn_cos(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("cos", x)
     end function fn_cos
 
-    function fn_tan(x) result(e)
+    impure elemental function fn_tan(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("tan", x)
     end function fn_tan
 
-    function fn_asin(x) result(e)
+    impure elemental function fn_asin(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("asin", x)
     end function fn_asin
 
-    function fn_acos(x) result(e)
+    impure elemental function fn_acos(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("acos", x)
     end function fn_acos
 
-    function fn_atan(x) result(e)
+    impure elemental function fn_atan(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("atan", x)
@@ -834,7 +834,7 @@ contains
     !> Two-argument arctangent. The argument order is atan2(y, x) as in Fortran
     !> and C; getting it backwards is a classic generated-code bug, so the order
     !> is fixed here once and every dialect printer inherits it.
-    function fn_atan2(y, x) result(e)
+    impure elemental function fn_atan2(y, x) result(e)
         type(expr_t), intent(in) :: y, x
         type(expr_t)             :: e
         integer :: pair(2)
@@ -845,79 +845,79 @@ contains
         e%generation = y%generation
     end function fn_atan2
 
-    function fn_sinh(x) result(e)
+    impure elemental function fn_sinh(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("sinh", x)
     end function fn_sinh
 
-    function fn_cosh(x) result(e)
+    impure elemental function fn_cosh(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("cosh", x)
     end function fn_cosh
 
-    function fn_tanh(x) result(e)
+    impure elemental function fn_tanh(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("tanh", x)
     end function fn_tanh
 
-    function fn_asinh(x) result(e)
+    impure elemental function fn_asinh(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("asinh", x)
     end function fn_asinh
 
-    function fn_acosh(x) result(e)
+    impure elemental function fn_acosh(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("acosh", x)
     end function fn_acosh
 
-    function fn_atanh(x) result(e)
+    impure elemental function fn_atanh(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("atanh", x)
     end function fn_atanh
 
-    function fn_exp(x) result(e)
+    impure elemental function fn_exp(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("exp", x)
     end function fn_exp
 
-    function fn_log(x) result(e)
+    impure elemental function fn_log(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("log", x)
     end function fn_log
 
-    function fn_sqrt(x) result(e)
+    impure elemental function fn_sqrt(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("sqrt", x)
     end function fn_sqrt
 
-    function fn_abs(x) result(e)
+    impure elemental function fn_abs(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("abs", x)
     end function fn_abs
 
-    function fn_erf(x) result(e)
+    impure elemental function fn_erf(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("erf", x)
     end function fn_erf
 
-    function fn_erfc(x) result(e)
+    impure elemental function fn_erfc(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("erfc", x)
     end function fn_erfc
 
-    function fn_gamma(x) result(e)
+    impure elemental function fn_gamma(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
         e = apply1("gamma", x)
@@ -926,14 +926,14 @@ contains
     !> Complete elliptic integral of the first kind K(m) in the parameter
     !> convention m = k**2 (DLMF 19.2.8 with k**2 = m), as in SymPy
     !> elliptic_k and fortnum ellip_k.
-    function fn_elliptic_k(m) result(e)
+    impure elemental function fn_elliptic_k(m) result(e)
         type(expr_t), intent(in) :: m
         type(expr_t)             :: e
         e = apply1("elliptic_k", m)
     end function fn_elliptic_k
 
     !> Complete elliptic integral of the second kind E(m), m = k**2.
-    function fn_elliptic_e(m) result(e)
+    impure elemental function fn_elliptic_e(m) result(e)
         type(expr_t), intent(in) :: m
         type(expr_t)             :: e
         e = apply1("elliptic_e", m)
