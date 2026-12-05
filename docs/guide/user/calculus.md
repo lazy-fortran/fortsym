@@ -1,0 +1,25 @@
+---
+title: Calculus
+---
+
+```fortran
+{!example/doc_calculus.f90!}
+```
+
+```text
+{!build/doc-media/doc_calculus.txt!}
+```
+
+| Function | Result |
+| --- | --- |
+| `diff(f, x)`, `diff(f, x, n)` | the derivative and the `n`-th derivative |
+| `integrate(f, x)` | an antiderivative, verified by differentiation |
+| `integrate(f, x, a, b)` | the definite integral, bounds may be `oo_expr()` or `-oo_expr()` |
+| `limit(f, x, a)`, `limit(f, x, a, dir="+")` | the two-sided or one-sided limit |
+| `series(f, x, a, n)` | the Taylor polynomial of degree `n` about `a` |
+| `summation(f, k, a, b)` | the sum over k = a, ..., b in closed form |
+| `product(f, k, a, b)` | the product over k = a, ..., b |
+
+An integral, limit or sum without a proved closed form is refused, never
+returned unevaluated. [Derivatives](derivatives.html) covers gradients,
+Hessians and Jacobian-vector products.

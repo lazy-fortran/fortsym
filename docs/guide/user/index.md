@@ -1,17 +1,31 @@
 ---
 title: User guide
 ordered_subpage: getting-started.md
+                 gotchas.md
+                 basic-operations.md
+                 simplification.md
+                 calculus.md
+                 solvers.md
+                 matrices.md
                  derivatives.md
                  zero-tests.md
+                 geometry.md
                  code-generation.md
                  precision.md
 ---
 
 | Page | Content |
 | --- | --- |
-| [Getting started](getting-started.html) | install, symbols, first derivative |
-| [Derivatives](derivatives.html) | `diff`, gradient, Hessian, Hessian-vector product, plot |
+| [Getting started](getting-started.html) | install, symbols, first derivative, failures |
+| [Gotchas](gotchas.html) | integer division, floating-point literals, structure and value |
+| [Basic operations](basic-operations.html) | numbers, substitution, numeric values, arrays, printing |
+| [Simplification](simplification.html) | `simplify`, `expand`, `factor`, `collect`, `cancel`, `apart`, assumptions |
+| [Calculus](calculus.html) | derivatives, integrals, limits, series, sums and products |
+| [Solvers](solvers.html) | roots of one equation, linear systems |
+| [Matrices](matrices.html) | determinant, inverse, rank, null space, row echelon form |
+| [Derivatives](derivatives.html) | gradient, Hessian, Hessian-vector product, plot |
 | [Zero tests](zero-tests.html) | proved zero, proved nonzero, `UNKNOWN`, assumptions |
+| [Coordinates and geometry](geometry.html) | charts, metrics, differential operators |
 | [Code generation](code-generation.html) | Fortran kernel from expressions |
 | [Precision variants](precision.html) | fp64, fp32, fp16 and bf16 kernels from one source |
 
