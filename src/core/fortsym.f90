@@ -289,7 +289,7 @@ module fortsym
     public :: assumption_context_t, make_assumption_context, with_assumption, &
         zero, negative, nonpositive, positive, nonnegative, nonzero, real_valued, &
         rational_valued, integer_valued, positive_integer, algebraic_valued
-    public :: str, chars, itoa, indexed, words
+    public :: str_t, str, chars, itoa, indexed, words
     public :: context_t, current_arena
     public :: subs, diff, integrate, limit, summation, product, simplify, trigsimp, refine, &
         expand_log, logcombine, &
