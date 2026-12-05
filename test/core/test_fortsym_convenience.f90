@@ -273,6 +273,40 @@ program test_fortsym_convenience
     roots = solve(sigma*mu**2 - 1, mu, ok=good)
     call check("solve a quadratic with symbolic coefficients", good .and. &
         size(roots) == 2, failures)
+    block
+        type(expr_t) :: sym2(2, 2), jordan_input(3, 3), spd(2, 2), singular(2, 2)
+        type(expr_t), allocatable :: values(:), vectors(:, :), p(:, :), d(:, :), l(:, :)
+        integer, allocatable :: multiplicities(:)
+        sym2 = reshape([num(2), num(1), num(1), num(2)], [2, 2])
+        values = eigenvals(sym2, multiplicities, ok=good)
+        call check("eigenvals of [[2, 1], [1, 2]] are 1 and 3", good .and. &
+            size(values) == 2, failures)
+        if (good .and. size(values) == 2) call check("eigenvalues 1 and 3", &
+            values(1) == num(1) .and. values(2) == num(3), failures)
+        vectors = eigenvects(sym2, ok=good)
+        call check("eigenvects give one vector per eigenvalue", good .and. &
+            size(vectors, 2) == 2, failures)
+        call check("charpoly of [[2, 1], [1, 2]]", &
+            charpoly(sym2, mu) == mu**2 - 4*mu + 3, failures)
+        jordan_input = reshape([num(2), num(0), num(0), num(1), num(2), num(0), num(0), &
+            num(0), num(3)], [3, 3])
+        call jordan_form(jordan_input, p, d, ok=good)
+        call check("jordan_form keeps a 2x2 block", good .and. d(1, 2) == num(1) .and. &
+            d(2, 2) == num(2) .and. d(3, 3) == num(3), failures)
+        call diagonalize(jordan_input, p, d, ok=good)
+        call check("diagonalize refuses a defective matrix", .not. good, failures)
+        spd = reshape([num(4), num(2), num(2), num(3)], [2, 2])
+        l = cholesky(spd, ok=good)
+        call check("cholesky of [[4, 2], [2, 3]]", good .and. l(1, 1) == num(2) .and. &
+            l(2, 1) == num(1) .and. l(2, 2) == sqrt(num(2)), failures)
+        ! A singular matrix with irrational entries: the rational elimination
+        ! reported an empty null space.
+        singular = reshape([num(1) - sqrt(num(2)), num(1), num(1), &
+            num(-1) - sqrt(num(2))], [2, 2])
+        vectors = nullspace(singular, ok=good)
+        call check("nullspace with sqrt(2) entries has one vector", good .and. &
+            size(vectors, 2) == 1, failures)
+    end block
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &

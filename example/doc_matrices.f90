@@ -19,4 +19,9 @@ program doc_matrices
     print '(a, i0)', "rank(R)    = ", rank(r)
     print '(a, 3(dt, :, ", "))', "null(R)    = ", nullspace(r)
 
+    m = reshape([num(2), num(1), num(1), num(2)], [2, 2])
+    print '(a, dt)', "charpoly(S) = ", charpoly(m, t)
+    print '(a, 2(dt, :, ", "))', "eigenvals(S) = ", eigenvals(m)
+    print '(a, 4(dt, :, ", "))', "eigenvects(S) = ", eigenvects(m)
+
 end program doc_matrices
