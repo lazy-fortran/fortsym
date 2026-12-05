@@ -79,14 +79,14 @@ program example_workflow
         parse_expr(arena, "(x**2 - 1)/(x - 1) - (x + 1)", &
         ok, msg), "rational cancellation")
     call say("")
-    call say("(x**2-1)/(x-1) - (x+1)   -> "//chars(verdict_name(d%verdict)))
+    call say("(x**2-1)/(x-1) - (x+1)   -> "//verdict_name(d%verdict))
     call show_votes(d)
 
     ! Not an identity: it holds only for x >= 0. fortsym must refuse to claim
     ! it, and that refusal is the property worth demonstrating.
     d = council_zero_test(council, sqrt_x_minus_x(x), "sqrt(x**2) - x")
     call say("")
-    call say("sqrt(x**2) - x           -> "//chars(verdict_name(d%verdict))// &
+    call say("sqrt(x**2) - x           -> "//verdict_name(d%verdict)// &
         "   (correct: only true for x >= 0)")
     call show_votes(d)
 
@@ -156,7 +156,7 @@ contains
         integer :: k
         do k = 1, dd%n_votes
             call say("   "//chars(dd%votes(k)%engine)//" -> "// &
-                chars(verdict_name(dd%votes(k)%verdict)))
+                verdict_name(dd%votes(k)%verdict))
         end do
     end subroutine show_votes
 

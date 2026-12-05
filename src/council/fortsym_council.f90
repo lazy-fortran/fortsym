@@ -189,7 +189,7 @@ contains
             call c%findings%append("    ")
             call c%findings%append(chars(d%votes(k)%engine))
             call c%findings%append(" -> ")
-            call c%findings%append(chars(verdict_name(d%votes(k)%verdict)))
+            call c%findings%append(verdict_name(d%votes(k)%verdict))
             call c%findings%newline()
         end do
     end subroutine record_finding
@@ -246,14 +246,14 @@ contains
         integer :: k
 
         call b%append("verdict: ")
-        call b%append(chars(verdict_name(d%verdict)))
+        call b%append(verdict_name(d%verdict))
         if (d%disagreement) call b%append("  [ENGINES DISAGREE]")
         call b%newline()
         do k = 1, d%n_votes
             call b%append("    ")
             call b%append(chars(d%votes(k)%engine))
             call b%append(": ")
-            call b%append(chars(verdict_name(d%votes(k)%verdict)))
+            call b%append(verdict_name(d%votes(k)%verdict))
             call b%append("  (")
             call b%append(chars(str(d%votes(k)%seconds, '(f9.5)')))
             call b%append(" s)")
