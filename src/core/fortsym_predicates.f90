@@ -113,7 +113,7 @@ contains
             verdict = VERDICT_UNKNOWN
         end select
     contains
-        function child_status(expression, index, assumptions) result(child)
+        recursive function child_status(expression, index, assumptions) result(child)
             type(expr_t), intent(in) :: expression
             integer, intent(in) :: index
             type(assumption_context_t), intent(in), optional :: assumptions
@@ -126,7 +126,7 @@ contains
             end if
         end function child_status
 
-        function compound_status(expression, assumptions) result(status)
+        recursive function compound_status(expression, assumptions) result(status)
             type(expr_t), intent(in) :: expression
             type(assumption_context_t), intent(in), optional :: assumptions
             integer :: status, child, index
@@ -145,7 +145,7 @@ contains
             if (unknown) status = VERDICT_UNKNOWN
         end function compound_status
 
-        function power_status(expression, assumptions) result(status)
+        recursive function power_status(expression, assumptions) result(status)
             type(expr_t), intent(in) :: expression
             type(assumption_context_t), intent(in), optional :: assumptions
             integer :: status, base_status
