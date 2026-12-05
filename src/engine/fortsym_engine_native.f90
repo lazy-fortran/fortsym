@@ -807,7 +807,8 @@ contains
         ! structure cannot establish NONZERO. Exact scalar decisions above
         ! remain valid independently of any earlier refusal.
         if (decidable .and. formal_exponential .and. .not. branch_sensitive .and. &
-            .not. rational_form_incomplete .and. r%verdict == VERDICT_UNKNOWN) then
+            .not. rational_form_incomplete .and. r%verdict == VERDICT_UNKNOWN .and. &
+            .not. dependent_logarithms(r%value)) then
             ! Distinct canonical formal exponentials are distinct functions.
             ! The same fragment also includes exact rational expressions; an
             ! unsupported head must remain UNKNOWN.
@@ -6575,6 +6576,72 @@ contains
             nonzero = .false.
         end select
     end function definitely_nonzero
+
+    !> True when the logarithms in e may be linearly dependent, so that a
+    !> nonzero normal form proves nothing: a logarithm of a constant
+    !> (log(6) = log(2) + log(3)), or two whose arguments have a constant ratio
+    !> (log(3*x + 3) = log(3) + log(x + 1)). A ratio that cannot be cancelled
+    !> counts as dependent.
+    logical function dependent_logarithms(e) result(found)
+        type(expr_t), intent(in) :: e
+        type(expr_t) :: ratio, cancelled
+        integer, allocatable :: logs(:)
+        character(:), allocatable :: reason
+        integer :: i, j, inverse
+        logical :: ok
+        found = .false.
+        allocate (logs(0))
+        call collect_logarithms(e%a, e%id, logs)
+        do i = 1, size(logs)
+            if (.not. has_symbol_id(e%a, e%a%arg_of(logs(i), 1))) then
+                found = .true.
+                return
+            end if
+        end do
+        ratio = e
+        do i = 1, size(logs)
+            do j = i + 1, size(logs)
+                inverse = e%a%pow(e%a%arg_of(logs(j), 1), e%a%int(-1_int64))
+                ratio%id = e%a%mul([e%a%arg_of(logs(i), 1), inverse])
+                call poly_cancel(e%a, ratio, cancelled, ok, reason)
+                if (.not. ok) then
+                    found = .true.
+                else
+                    found = .not. has_symbol_id(cancelled%a, cancelled%id)
+                end if
+                if (found) return
+            end do
+        end do
+    end function dependent_logarithms
+
+    recursive subroutine collect_logarithms(a, id, logs)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        integer, allocatable, intent(inout) :: logs(:)
+        integer :: k
+        if (a%kind_of(id) == NK_FUNC) then
+            if (chars(a%name_of(id)) == "log" .and. a%nargs_of(id) == 1) then
+                if (.not. any(logs == id)) logs = [logs, id]
+            end if
+        end if
+        do k = 1, a%nargs_of(id)
+            call collect_logarithms(a, a%arg_of(id, k), logs)
+        end do
+    end subroutine collect_logarithms
+
+    recursive logical function has_symbol_id(a, id) result(found)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        integer :: k
+        found = a%kind_of(id) == NK_SYM
+        if (found) return
+        do k = 1, a%nargs_of(id)
+            if (has_symbol_id(a, a%arg_of(id, k))) then
+                found = .true.
+                return
+            end if
+        end do
+    end function has_symbol_id
 
     recursive function has_branch_sensitive_power(a, id) result(found)
         type(arena_t), intent(in) :: a
