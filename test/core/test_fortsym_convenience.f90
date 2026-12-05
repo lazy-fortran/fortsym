@@ -13,6 +13,7 @@ program test_fortsym_convenience
     type(assumption_context_t) :: relation_context
     type(assumption_context_t) :: foreign_context
     type(expr_t) :: x, mu, sigma, best, xi, literal
+    integer(int64) :: clock_start, clock_end, clock_rate
     type(expr_t) :: bulk_mu, bulk_sigma, bulk_best, bulk_xi
     type(expr_t) :: explicit_mu, explicit_sigma, explicit_best, explicit_xi
     type(expr_t) :: concurrent_mu
@@ -139,6 +140,14 @@ program test_fortsym_convenience
     value = simplify((1/num(2)**(mu + 1))/(1/num(2)**mu), ok=good)
     call check("simplify folds a numeric base with symbolic exponents", &
         good .and. value == rat(1, 2), failures)
+    ! The trigonometric forms are tried without expanding powers of sums,
+    ! whose expansion has thousands of terms: 7 s before, well below 1 s now.
+    call system_clock(clock_start, clock_rate)
+    value = simplify((sin(mu) + cos(sigma) + sin(xi) + 1)**6* &
+        (cos(mu) + sin(sigma) + cos(xi))**6, ok=good)
+    call system_clock(clock_end)
+    call check("simplify skips the trigonometric forms of a large expansion", &
+        good .and. real(clock_end - clock_start)/real(clock_rate) < 1.0, failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &

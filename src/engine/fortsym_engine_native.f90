@@ -167,6 +167,13 @@ contains
         type(engine_result_t), intent(inout) :: r
         type(resource_limit_t), intent(in), optional :: limit
         integer, parameter :: max_trig_nodes = 200
+        ! Expanding products of trigonometric sums grows multinomially: each
+        ! expansion and simplification here visits at most this many nodes.
+        integer(int64), parameter :: trig_budget = 5000_int64
+        ! Only expressions whose expansion has at most this many terms are
+        ! expanded, so the pass costs little next to the simplification.
+        integer(int64), parameter :: max_trig_terms = 64_int64
+        type(resource_limit_t) :: budget
         type(engine_result_t) :: expanded, candidate
         type(expr_t) :: rewritten
         type(arena_t), pointer :: a
@@ -178,8 +185,12 @@ contains
         best_count = a%node_count(r%value%id)
         if (best_count > max_trig_nodes) return
         if (.not. has_trig(a, r%value%id)) return
-        expanded = native_expand(self, r%value, limit)
-        if (.not. expanded%ok) expanded%value = r%value
+        budget%max_nodes = trig_budget
+        expanded%value = r%value
+        if (expanded_terms(a, r%value%id) <= max_trig_terms) then
+            expanded = native_expand(self, r%value, budget)
+            if (.not. expanded%ok) expanded%value = r%value
+        end if
         do mode = 1, 3
             allocate (memo(a%size()), source=0)
             rewritten = expanded%value
@@ -187,11 +198,12 @@ contains
             deallocate (memo)
             if (rewritten%id == expanded%value%id) cycle
             if (mode /= 3) then
-                candidate = native_expand(self, rewritten, limit)
+                if (expanded_terms(a, rewritten%id) > max_trig_terms) cycle
+                candidate = native_expand(self, rewritten, budget)
                 if (.not. candidate%ok) cycle
                 rewritten = candidate%value
             end if
-            candidate = simplify_core(self, rewritten, limit)
+            candidate = simplify_core(self, rewritten, budget)
             if (.not. candidate%ok) cycle
             count = a%node_count(candidate%value%id)
             if (count < best_count) then
@@ -200,6 +212,47 @@ contains
             end if
         end do
     end subroutine smallest_trig_form
+
+    !> An upper bound on the number of terms of the expansion of id, capped
+    !> at huge/2: sums add, products multiply and n-th powers raise to n.
+    recursive function expanded_terms(a, id) result(n)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        integer(int64) :: n, m
+        integer(int64), parameter :: cap = huge(0_int64)/2_int64
+        integer :: k
+        integer(int64) :: e
+
+        n = 1_int64
+        select case (a%kind_of(id))
+        case (NK_ADD)
+            n = 0_int64
+            do k = 1, a%nargs_of(id)
+                n = min(cap, n + expanded_terms(a, a%arg_of(id, k)))
+            end do
+        case (NK_MUL)
+            do k = 1, a%nargs_of(id)
+                m = expanded_terms(a, a%arg_of(id, k))
+                if (m > 0 .and. n > cap/m) then
+                    n = cap
+                    return
+                end if
+                n = n*m
+            end do
+        case (NK_POW)
+            if (a%kind_of(a%arg_of(id, 2)) /= NK_INT) return
+            e = a%num_of(a%arg_of(id, 2))
+            if (e <= 1_int64) return
+            m = expanded_terms(a, a%arg_of(id, 1))
+            do k = 1, int(min(e, 64_int64))
+                if (n > cap/m) then
+                    n = cap
+                    return
+                end if
+                n = n*m
+            end do
+        end select
+    end function expanded_terms
 
     recursive logical function has_trig(a, id) result(yes)
         type(arena_t), intent(in) :: a
