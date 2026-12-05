@@ -54,17 +54,11 @@ program example_spacetime_tensor_calculus
     volume_factor = spacetime_metric_sqrtg(metric)
     density_value = spacetime_tensor_density_factor(v_upper, volume_factor)
     single_index(1) = 1
-    checked = simplify(spacetime_tensor_component(v_lower, single_index))
-    if (.not. checked%ok) error stop "failed to simplify lowered component"
-    lower_display = checked%value
-    checked = simplify(spacetime_tensor_component(density_value, single_index))
-    if (.not. checked%ok) error stop "failed to simplify density component"
-    density_display = checked%value
+    lower_display = simplify(spacetime_tensor_component(v_lower, single_index))
+    density_display = simplify(spacetime_tensor_component(density_value, single_index))
     dyad = spacetime_tensor_product(v_upper, v_lower)
     norm = spacetime_tensor_contract(dyad, 1, 2)
-    checked = simplify(spacetime_tensor_component(norm, empty))
-    if (.not. checked%ok) error stop "failed to simplify tensor contraction"
-    norm_display = checked%value
+    norm_display = simplify(spacetime_tensor_component(norm, empty))
 
     print '(a)', "runtime-dimension tensor calculus"
     print '(a,a)', "  V^1 = ", &
@@ -88,27 +82,21 @@ program example_spacetime_tensor_calculus
         curved_vector)
     derivative_indices(1) = 2
     derivative_indices(2) = 1
-    checked = simplify(spacetime_tensor_component(derivative_tensor, &
+    derivative_display = simplify(spacetime_tensor_component(derivative_tensor, &
         derivative_indices))
-    if (.not. checked%ok) error stop "failed to simplify covariant derivative"
-    derivative_display = checked%value
     print '(a,a)', "  nabla_1 V^2 = ", chars(print_expr(derivative_display))
     derivative_indices(1) = 1
     derivative_indices(2) = 2
-    checked = simplify(spacetime_tensor_component(derivative_tensor, &
+    derivative_display = simplify(spacetime_tensor_component(derivative_tensor, &
         derivative_indices))
-    if (.not. checked%ok) error stop "failed to simplify covariant derivative"
-    derivative_display = checked%value
     print '(a,a)', "  nabla_2 V^1 = ", chars(print_expr(derivative_display))
 
     curved_metric_tensor = spacetime_metric_covariant_tensor(curved_metric)
     killing_tensor = lie(curved_metric, curved_vector, curved_metric_tensor)
     derivative_indices(1) = 2
     derivative_indices(2) = 2
-    checked = simplify(spacetime_tensor_component(killing_tensor, &
+    lie_display = simplify(spacetime_tensor_component(killing_tensor, &
         derivative_indices))
-    if (.not. checked%ok) error stop "failed to simplify Killing residual"
-    lie_display = checked%value
     print '(a,a)', "  L_(d/dx) g_22 = ", chars(print_expr(lie_display))
 
     vector_values = num(arena, 0)
@@ -117,17 +105,13 @@ program example_spacetime_tensor_calculus
     lie_tensor = lie(curved_metric, dilation_vector, curved_metric_tensor)
     derivative_indices(1) = 1
     derivative_indices(2) = 1
-    checked = simplify(spacetime_tensor_component(lie_tensor, &
+    lie_display = simplify(spacetime_tensor_component(lie_tensor, &
         derivative_indices))
-    if (.not. checked%ok) error stop "failed to simplify Lie derivative"
-    lie_display = checked%value
     print '(a,a)', "  L_(q_1 d/dq_1) g_11 = ", chars(print_expr(lie_display))
 
     divergence_tensor = spacetime_tensor_covariant_divergence(curved_metric, &
         dilation_vector)
-    checked = simplify(spacetime_tensor_component(divergence_tensor, empty))
-    if (.not. checked%ok) error stop "failed to simplify tensor divergence"
-    lie_display = checked%value
+    lie_display = simplify(spacetime_tensor_component(divergence_tensor, empty))
     print '(a,a)', "  div(q_1 d/dq_1) = ", chars(print_expr(lie_display))
 
 contains

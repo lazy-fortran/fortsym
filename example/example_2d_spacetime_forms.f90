@@ -40,9 +40,7 @@ program example_2d_spacetime_forms
     scalar = coordinates(1)**2
     scalar_form = spacetime_form_scalar(metric, scalar)
     laplace = spacetime_laplace_de_rham(metric, scalar_form)
-    checked = simplify(spacetime_form_component(laplace, 0))
-    if (.not. checked%ok) error stop "failed to simplify Laplace-de Rham result"
-    laplace_value = checked%value
+    laplace_value = simplify(spacetime_form_component(laplace, 0))
     call assert_zero(laplace_value + 2, &
         "Laplace-de Rham scalar")
 

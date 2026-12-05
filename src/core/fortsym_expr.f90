@@ -93,6 +93,10 @@ module fortsym_expr
         module procedure i_in, i_here
     end interface i_expr
 
+    interface oo_expr
+        module procedure oo_in, oo_here
+    end interface oo_expr
+
     interface func
         module procedure func_args, func_here
     end interface func
@@ -356,11 +360,16 @@ contains
     !> Positive infinity as a structural sentinel. It is deliberately not a
     !> real literal: finite numeric evaluation, arithmetic, and real-kernel
     !> emission must reject it until their domain rules are implemented.
-    function oo_expr(a) result(e)
+    function oo_in(a) result(e)
         type(arena_t), target, intent(inout) :: a
         type(expr_t)                         :: e
         e = const(a, "oo")
-    end function oo_expr
+    end function oo_in
+
+    function oo_here() result(e)
+        type(expr_t) :: e
+        e = const(current_arena(), "oo")
+    end function oo_here
 
     !> Complex infinity as a structural sentinel. It is deliberately not a
     !> numeric value: finite evaluation, arithmetic, and real-kernel emission

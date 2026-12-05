@@ -26,7 +26,8 @@ program paper_magnetic_native
     type(fourier_constitutive_t) :: material
     type(fourier_weak_form_t) :: longitudinal, transverse
     type(assumption_context_t) :: facts
-    type(engine_result_t) :: checked, derivative_r, derivative_z
+    type(engine_result_t) :: checked
+    type(expr_t) :: derivative_r, derivative_z
     logical :: context_ok
     integer :: i, j
 
@@ -66,17 +67,14 @@ program paper_magnetic_native
         "B^2 = i n A_1 / sqrtg")
     derivative_z = diff(potential(2), z)
     derivative_r = diff(potential(1), r)
-    if (.not. derivative_z%ok .or. .not. derivative_r%ok) then
-        error stop "native derivative failed"
-    end if
-    expected = (derivative_z%value - derivative_r%value)/volume
+    expected = (derivative_z - derivative_r)/volume
     call assert_zero(b_up(3) - expected, &
         "B^3 = (partial_1 A_2 - partial_2 A_1) / sqrtg")
     call assert_zero(density_value(1) + i_expr(arena)*mode*potential(2), &
         "sqrtg B^1 = -i n A_2")
     call assert_zero(density_value(2) - i_expr(arena)*mode*potential(1), &
         "sqrtg B^2 = i n A_1")
-    call assert_zero(density_value(3) - (derivative_z%value - derivative_r%value), &
+    call assert_zero(density_value(3) - (derivative_z - derivative_r), &
         "sqrtg B^3 = partial_1 A_2 - partial_2 A_1")
     call assert_zero(b_down(1) - metric(1, 1)*b_up(1) - &
         metric(1, 2)*b_up(2) - metric(1, 3)*b_up(3), "B_1 = g_1j B^j")
@@ -182,14 +180,12 @@ contains
         character(*), intent(in) :: label
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), intent(in), target :: assumptions
-        type(engine_result_t) :: result
+        type(expr_t) :: simplified
+        logical :: good
 
-        result = simplify(expression, assumptions=assumptions)
-        if (result%ok) then
-            print '(a,a)', trim(label)//" = ", chars(print_expr(result%value))
-        else
-            print '(a,a)', trim(label)//" = ", chars(print_expr(expression))
-        end if
+        simplified = simplify(expression, assumptions=assumptions, ok=good)
+        if (.not. good) simplified = expression
+        print '(a, dt)', trim(label)//" = ", simplified
     end subroutine show
 
 end program paper_magnetic_native

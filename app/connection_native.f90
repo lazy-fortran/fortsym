@@ -11,7 +11,8 @@ program connection_native
     type(expr_t) :: u(DIM), position(DIM), value
     type(expr_t) :: component, scalar
     type(tensor_t) :: christoffel_value, metric_value, metric_derivative_value
-    type(engine_result_t) :: simplified, checked
+    type(engine_result_t) :: checked
+    type(expr_t) :: simplified
     integer :: indices(3)
 
     arena => default_arena()
@@ -29,8 +30,7 @@ program connection_native
     indices(3) = 2
     component = tensor_component(christoffel_value, indices)
     simplified = simplify(component)
-    if (.not. simplified%ok) error stop "Christoffel simplification failed"
-    print '(a,a)', "Gamma^v_uv = ", chars(print_expr(simplified%value))
+    print '(a,a)', "Gamma^v_uv = ", chars(print_expr(simplified))
 
     metric_value = metric_covariant_tensor(chart)
     metric_derivative_value = covariant_diff(chart, metric_value)
