@@ -419,6 +419,17 @@ program test_fortsym_convenience
         why == "subs: expressions belong to different arenas", &
         failures)
 
+    call check("products fold exact numbers and drop a one", &
+        mu*1 == mu .and. 2*(3*mu) == 6*mu .and. mu/2*2 == mu, failures)
+    call check("sums fold exact numbers and drop a zero", &
+        (mu + 1) + 2 == mu + 3 .and. mu + 0 == mu .and. &
+        rat(1, 2) + rat(1, 3) == rat(5, 6), failures)
+    call check("powers fold exact numbers and the exponents one and zero", &
+        num(2)**3 == num(8) .and. mu**1 == mu .and. mu**0 == num(1) .and. &
+        num(1)**rat(1, 2) == num(1), failures)
+    call check("sums and products with symbols stay structural", &
+        .not. (mu - mu == num(0)) .and. .not. (0*mu == num(0)) .and. &
+        .not. (num(1)**oo_expr() == num(1)), failures)
     call check("diff takes the order of the derivative", &
         same(diff(mu**4, mu, 2), 12*mu**2), failures)
     call check("subs replaces a list of expressions at once", &

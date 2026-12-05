@@ -456,10 +456,12 @@ contains
         x = sym(arena, "x")
 
         ! Deeply nested but perfectly legal linear polynomial. Depth 4000 used
-        ! to be a SIGSEGV inside the structural walk.
+        ! to be a SIGSEGV inside the structural walk. The operators would fold
+        ! x**0 and the numbers, so the nesting is built in the arena.
         e = x
         do k = 1, 12000
-            e = (e + num(arena, 1))*(x**0)
+            e%id = arena%mul([arena%add([e%id, arena%int(1_int64)]), &
+                arena%pow(x%id, arena%int(0_int64))])
         end do
         call solve_polynomial(arena, e, x, roots, good, why)
         call ok("a 12000-level nested equation is refused, not a crash", &
@@ -503,7 +505,7 @@ contains
         big = exact(arena, "9223372036854775808", made)
         call ok("big-integer literal built", made)
         if (made) then
-            e = x - big
+            e = x + big
             call solve_polynomial(arena, e, x, roots, good, why)
             call ok("an arbitrary-precision coefficient is refused", .not. good)
             call ok("big-integer refusal names the precision limit", &
