@@ -348,6 +348,12 @@ program test_fortsym_convenience
     call check("sums and products with symbols stay structural", &
         .not. (mu - mu == num(0)) .and. .not. (0*mu == num(0)) .and. &
         .not. (num(1)**oo_expr() == num(1)), failures)
+    call check("evalf gives the real value of a closed expression", &
+        abs(evalf(sqrt(num(2)) + pi_expr()) - (sqrt(2.0d0) + 4*atan(1.0d0))) < 1.0d-14, &
+        failures)
+    call check("latex puts the coefficient first and divides by its denominator", &
+        latex(3*mu*sigma/4) == "\frac{3\,\mu\,\sigma}{4}" .and. &
+        latex(-mu/(2*sigma**2)) == "-\frac{\mu}{2\,\sigma^{2}}", failures)
     call check("diff takes the order of the derivative", &
         same(diff(mu**4, mu, 2), 12*mu**2), failures)
     call check("subs replaces a list of expressions at once", &
