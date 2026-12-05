@@ -16,17 +16,30 @@ module fortsym_expr
     ! a pure procedure. The mutation is invisible -- interning the same
     ! expression twice returns the same index and changes nothing.
     !
-    ! Nothing here simplifies. `x - x` builds a sum, not zero. Deciding that the
-    ! sum is zero is the engines' job, and keeping the two apart is what lets the
-    ! frontend stay engine-agnostic.
+    ! The operators evaluate exact numbers and nothing else: 2*3*x builds 6*x,
+    ! x*1 builds x, x + 0 and x**1 build x and 2**3 builds 8. `x - x` still
+    ! builds a sum, not zero. Deciding that a sum is zero is the engines' job,
+    ! and keeping the two apart is what lets the frontend stay engine-agnostic.
     use, intrinsic :: iso_fortran_env, only: int32, int64, real64
-    use fortsym_string, only: str_t
+    use fortsym_string, only: str_t, str, chars
     use fortsym_arena, only: arena_t, &
-                             NK_CONST, NK_ADD, NK_MUL, NK_POW, NK_FUNC
+                             NK_CONST, NK_ADD, NK_MUL, NK_POW, NK_FUNC, &
+                             NK_INT, NK_RAT, NK_BIG_INT, NK_BIG_RAT
+    use fortsym_exact, only: exact_add, exact_mul, exact_pow
     use fortsym_context, only: current_arena
     use fortsym_string, only: indexed
     implicit none
     private
+
+    integer, parameter :: int128 = selected_int_kind(38)
+
+    !> An exact number: n/d while it fits int64, else `text`.
+    type :: exact_value_t
+        logical :: big = .false.
+        integer(int64) :: n = 0_int64
+        integer(int64) :: d = 1_int64
+        type(str_t) :: text
+    end type exact_value_t
 
     public :: expr_t
     public :: sym, num, rat, exact, real_expr, real_text_expr, algebraic_expr, &
@@ -576,11 +589,8 @@ contains
     impure elemental function add_ee(x, y) result(e)
         type(expr_t), intent(in) :: x, y
         type(expr_t)             :: e
-        integer :: pair(2)
-        pair(1) = x%id
-        pair(2) = y%id
         e%a => x%a
-        e%id = x%a%add(pair)
+        e%id = folded(x%a, [x%id, y%id], NK_ADD)
         e%generation = x%generation
     end function add_ee
 
@@ -602,22 +612,258 @@ contains
     impure elemental function neg_e(x) result(e)
         type(expr_t), intent(in) :: x
         type(expr_t)             :: e
-        integer :: pair(2)
-        pair(1) = x%a%int(-1_int64)
-        pair(2) = x%id
         e%a => x%a
-        e%id = x%a%mul(pair)
+        e%id = folded(x%a, [x%a%int(-1_int64), x%id], NK_MUL)
         e%generation = x%generation
     end function neg_e
+
+    !> The sum or product (`kind`) of `operands` with their exact numbers
+    !> folded into one. A sum drops a zero and a product a one. A factor zero
+    !> stays, because the other factors may be infinite.
+    function folded(a, operands, kind) result(id)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: operands(:), kind
+        integer :: id
+        integer, allocatable :: flat(:), kept(:)
+        integer :: k, j, n, count
+        type(exact_value_t) :: total
+        logical :: numbers, ok
+
+        count = 0
+        do k = 1, size(operands)
+            if (a%kind_of(operands(k)) == kind) then
+                count = count + a%nargs_of(operands(k))
+            else
+                count = count + 1
+            end if
+        end do
+        allocate (flat(count), kept(count))
+        n = 0
+        do k = 1, size(operands)
+            if (a%kind_of(operands(k)) == kind) then
+                do j = 1, a%nargs_of(operands(k))
+                    n = n + 1
+                    flat(n) = a%arg_of(operands(k), j)
+                end do
+            else
+                n = n + 1
+                flat(n) = operands(k)
+            end if
+        end do
+        numbers = .false.
+        n = 0
+        do k = 1, count
+            if (.not. is_exact_number(a, flat(k))) then
+                n = n + 1
+                kept(n) = flat(k)
+            else if (.not. numbers) then
+                total = exact_value(a, flat(k))
+                numbers = .true.
+            else
+                call combine(a, total, flat(k), kind == NK_MUL)
+            end if
+        end do
+        ! The identity of the operation is dropped unless nothing else is left.
+        if (numbers .and. (n == 0 .or. &
+                .not. is_value(total, merge(1_int64, 0_int64, kind == NK_MUL)))) then
+            n = n + 1
+            kept(n) = number_node(a, total, ok)
+            ! A number beyond the arena's exact limit stays unfolded.
+            if (.not. ok) then
+                id = unfolded(a, operands, kind)
+                return
+            end if
+        end if
+        if (n == 0) then
+            id = a%int(merge(1_int64, 0_int64, kind == NK_MUL))
+        else if (n == 1) then
+            id = kept(1)
+        else if (kind == NK_MUL) then
+            id = a%mul(kept(:n))
+        else
+            id = a%add(kept(:n))
+        end if
+    end function folded
+
+    !> `base**exponent` with an exponent of one or zero, a base of one to an
+    !> exact power and an exact number to a small integer power evaluated.
+    function folded_pow(a, base, exponent) result(id)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: base, exponent
+        integer :: id
+        type(str_t) :: value
+        integer(int64) :: n
+        logical :: ok
+
+        id = 0
+        if (a%kind_of(exponent) == NK_INT) then
+            n = a%num_of(exponent)
+            if (n == 1_int64) then
+                id = base
+            else if (n == 0_int64) then
+                id = a%int(1_int64)
+            else if (is_exact_number(a, base) .and. abs(n) <= 64_int64) then
+                if (.not. (n < 0_int64 .and. chars(a%exact_text_of(base)) == "0")) then
+                    value = exact_pow(chars(a%exact_text_of(base)), n, ok)
+                    if (ok) id = a%exact(chars(value), ok)
+                    if (.not. ok) id = 0
+                end if
+            end if
+        end if
+        if (id /= 0) return
+        ! 1**oo is undefined, so only an exact exponent leaves the one.
+        if (a%kind_of(base) == NK_INT .and. is_exact_number(a, exponent)) then
+            if (a%num_of(base) == 1_int64) then
+                id = base
+                return
+            end if
+        end if
+        id = a%pow(base, exponent)
+    end function folded_pow
+
+    logical function is_exact_number(a, id)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+
+        select case (a%kind_of(id))
+        case (NK_INT, NK_RAT, NK_BIG_INT, NK_BIG_RAT)
+            is_exact_number = .true.
+        case default
+            is_exact_number = .false.
+        end select
+    end function is_exact_number
+
+    integer function unfolded(a, operands, kind) result(id)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: operands(:), kind
+
+        if (kind == NK_MUL) then
+            id = a%mul(operands)
+        else
+            id = a%add(operands)
+        end if
+    end function unfolded
+
+    !> An exact number, as a rational of int64 while it fits and as exact text
+    !> once it does not.
+    function exact_value(a, id) result(v)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        type(exact_value_t) :: v
+
+        select case (a%kind_of(id))
+        case (NK_INT, NK_RAT)
+            v%n = a%num_of(id)
+            v%d = a%den_of(id)
+        case default
+            v%big = .true.
+            v%text = a%exact_text_of(id)
+        end select
+    end function exact_value
+
+    !> total = total + x, or total*x when `multiply`.
+    subroutine combine(a, total, id, multiply)
+        type(arena_t), intent(in) :: a
+        type(exact_value_t), intent(inout) :: total
+        integer, intent(in) :: id
+        logical, intent(in) :: multiply
+        type(exact_value_t) :: x
+        integer(int128) :: n, d, g
+        logical :: ok
+
+        x = exact_value(a, id)
+        if (.not. (total%big .or. x%big)) then
+            if (multiply) then
+                n = int(total%n, int128)*x%n
+                d = int(total%d, int128)*x%d
+            else
+                n = int(total%n, int128)*x%d + int(x%n, int128)*total%d
+                d = int(total%d, int128)*x%d
+            end if
+            g = gcd128(abs(n), d)
+            if (g > 1) then
+                n = n/g
+                d = d/g
+            end if
+            if (abs(n) <= huge(0_int64) .and. d <= huge(0_int64)) then
+                total%n = int(n, int64)
+                total%d = int(d, int64)
+                return
+            end if
+        end if
+        if (multiply) then
+            total%text = exact_mul(text_of(total), text_of(x), ok)
+        else
+            total%text = exact_add(text_of(total), text_of(x), ok)
+        end if
+        ! The arena then refuses the text, and the operands stay unfolded.
+        if (.not. ok) total%text = str("")
+        total%big = .true.
+    end subroutine combine
+
+    function text_of(v) result(text)
+        type(exact_value_t), intent(in) :: v
+        character(:), allocatable :: text
+        character(24) :: n, d
+
+        if (v%big) then
+            text = chars(v%text)
+            return
+        end if
+        write (n, '(i0)') v%n
+        if (v%d == 1_int64) then
+            text = trim(n)
+        else
+            write (d, '(i0)') v%d
+            text = trim(n)//"/"//trim(d)
+        end if
+    end function text_of
+
+    logical function is_value(v, n)
+        type(exact_value_t), intent(in) :: v
+        integer(int64), intent(in) :: n
+
+        if (v%big) then
+            is_value = chars(v%text) == text_of(exact_value_t(n=n))
+        else
+            is_value = v%d == 1_int64 .and. v%n == n
+        end if
+    end function is_value
+
+    integer function number_node(a, v, ok) result(id)
+        type(arena_t), intent(inout) :: a
+        type(exact_value_t), intent(in) :: v
+        logical, intent(out) :: ok
+
+        ok = .true.
+        if (v%big) then
+            id = a%exact(chars(v%text), ok)
+        else if (v%d == 1_int64) then
+            id = a%int(v%n)
+        else
+            id = a%rat(v%n, v%d)
+        end if
+    end function number_node
+
+    pure function gcd128(x, y) result(g)
+        integer(int128), intent(in) :: x, y
+        integer(int128) :: g, r, b
+
+        g = x
+        b = y
+        do while (b /= 0)
+            r = mod(g, b)
+            g = b
+            b = r
+        end do
+        if (g == 0) g = 1
+    end function gcd128
 
     impure elemental function mul_ee(x, y) result(e)
         type(expr_t), intent(in) :: x, y
         type(expr_t)             :: e
-        integer :: pair(2)
-        pair(1) = x%id
-        pair(2) = y%id
         e%a => x%a
-        e%id = x%a%mul(pair)
+        e%id = folded(x%a, [x%id, y%id], NK_MUL)
         e%generation = x%generation
     end function mul_ee
 
@@ -626,12 +872,8 @@ contains
     impure elemental function div_ee(x, y) result(e)
         type(expr_t), intent(in) :: x, y
         type(expr_t)             :: e
-        integer :: inv, pair(2)
-        inv = x%a%pow(y%id, x%a%int(-1_int64))
-        pair(1) = x%id
-        pair(2) = inv
         e%a => x%a
-        e%id = x%a%mul(pair)
+        e%id = folded(x%a, [x%id, folded_pow(x%a, y%id, x%a%int(-1_int64))], NK_MUL)
         e%generation = x%generation
     end function div_ee
 
@@ -639,7 +881,7 @@ contains
         type(expr_t), intent(in) :: x, y
         type(expr_t)             :: e
         e%a => x%a
-        e%id = x%a%pow(x%id, y%id)
+        e%id = folded_pow(x%a, x%id, y%id)
         e%generation = x%generation
     end function pow_ee
 

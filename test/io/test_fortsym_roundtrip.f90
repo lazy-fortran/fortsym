@@ -227,9 +227,8 @@ contains
         call eq_text("construction histories print identically", left_text, &
             right_text)
         call eq_text("semantic ordering has a documented exact form", &
-            left_text, "x + y + pi + sin(x) + x**2 + x*y + 1 + "//&
-            "18446744073709551616 + "//&
-            "18446744073709551617/18446744073709551616")
+            left_text, "x + y + pi + sin(x) + x**2 + x*y + "//&
+            "340282366920938463500268095579187314689/18446744073709551616")
     end subroutine test_construction_history_independence
 
     !> Print then parse then compare node indices, for every dialect that is
