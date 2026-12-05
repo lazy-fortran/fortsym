@@ -12,7 +12,7 @@ program test_fortsym_convenience
     type(assumption_context_t) :: rational_context
     type(assumption_context_t) :: relation_context
     type(assumption_context_t) :: foreign_context
-    type(expr_t) :: x, mu, sigma, best, xi, literal, unknown
+    type(expr_t) :: x, mu, sigma, best, xi, literal, unknown, trig_input
     integer(int64) :: clock_start, clock_end, clock_rate
     type(expr_t) :: bulk_mu, bulk_sigma, bulk_best, bulk_xi
     type(expr_t) :: explicit_mu, explicit_sigma, explicit_best, explicit_xi
@@ -227,6 +227,12 @@ program test_fortsym_convenience
     value = simplify(exp(mu)**2, ok=good)
     call check("simplify writes exp(x)**2 as exp(2*x)", good .and. value == exp(2*mu), &
         failures)
+    ! FortFEM's tanh-sinh node: rewriting sin**2 as 1 - cos**2 gives fewer
+    ! shared nodes but more operations, and must not be chosen.
+    trig_input = sigma + sin(mu)**2*(xi - sigma)
+    value = simplify(trig_input, ok=good)
+    call check("the trigonometric forms never add operations", good .and. &
+        value%operation_count() <= trig_input%operation_count(), failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &

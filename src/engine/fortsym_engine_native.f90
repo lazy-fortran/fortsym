@@ -162,7 +162,7 @@ contains
     !> Replaces r%value by the smallest of the forms with cos(u)**2 written
     !> as 1 - sin(u)**2, with sin(u)**2 written as 1 - cos(u)**2, and with
     !> tan(u) written as sin(u)/cos(u), each expanded and simplified, when one
-    !> has fewer nodes: 2*sin(x)**2 + cos(x)**2 becomes sin(x)**2 + 1 and
+    !> has fewer operations: 2*sin(x)**2 + cos(x)**2 becomes sin(x)**2 + 1 and
     !> tan(x)*cos(x) becomes sin(x). Only expressions with sin, cos or tan of
     !> at most max_trig_nodes nodes are tried, which bounds the extra work.
     subroutine smallest_trig_form(self, r, limit)
@@ -185,8 +185,10 @@ contains
 
         if (.not. associated(r%value%a, self%home)) return
         a => r%value%a
-        best_count = a%node_count(r%value%id)
-        if (best_count > max_trig_nodes) return
+        if (a%node_count(r%value%id) > max_trig_nodes) return
+        ! Operations, not nodes: a form with fewer shared nodes can still
+        ! cost more in generated code.
+        best_count = a%operation_count(r%value%id)
         if (.not. has_trig(a, r%value%id)) return
         budget%max_nodes = trig_budget
         expanded%value = r%value
@@ -208,7 +210,7 @@ contains
             end if
             candidate = simplify_core(self, rewritten, budget)
             if (.not. candidate%ok) cycle
-            count = a%node_count(candidate%value%id)
+            count = a%operation_count(candidate%value%id)
             if (count < best_count) then
                 best_count = count
                 r%value = candidate%value
