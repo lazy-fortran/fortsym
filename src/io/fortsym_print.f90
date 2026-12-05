@@ -73,6 +73,17 @@ contains
         integer :: no_ids(0)
         type(str_t) :: no_names(0)
         logical :: valid
+        ! The value of a refused operation has no arena.
+        if (.not. associated(e%a)) then
+            if (present(ok)) ok = .false.
+            s = str("<invalid>")
+            return
+        end if
+        if (e%id < 1 .or. e%id > e%a%size()) then
+            if (present(ok)) ok = .false.
+            s = str("<invalid>")
+            return
+        end if
         valid = .true.
         if (d%id == DIA_FORTRAN) valid = fortran_representable(e)
         if (present(ok)) ok = valid
