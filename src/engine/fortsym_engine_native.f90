@@ -29,6 +29,7 @@ module fortsym_engine_native
     use fortsym_series_guard, only: contains_nonfinite, contains_singular_power, &
         contains_opaque_derivative, series_refusal
     use fortsym_series_compose, only: compose_series
+    use fortsym_sign, only: implied_fact
     use fortsym_engine, only: engine_t, engine_result_t, resource_limit_t, &
         resource_exceeded, resource_visit, resource_failure, wall_seconds, &
         VERDICT_UNKNOWN, VERDICT_TRUE, VERDICT_FALSE, CAP_ZERO_TEST, &
@@ -1884,7 +1885,7 @@ contains
         base_expression%a => a
         base_expression%id = composition_base
         base_expression%generation = a%generation_value()
-        if (.not. context%has(base_expression, required_fact)) return
+        if (.not. implied_fact(context, base_expression, required_fact)) return
         out = composition_base
         applied = .true.
     end subroutine try_log_exp_composition
@@ -2461,12 +2462,12 @@ contains
                 base_expression%id = children(1)
                 base_expression%generation = a%generation_value()
                 if (chars(a%name_of(id)) == "abs") then
-                    definitely_zero = context%has(base_expression, FACT_ZERO)
-                    definitely_negative = context%has(base_expression, FACT_NEGATIVE)
-                    definitely_nonpositive = context%has(base_expression, &
+                    definitely_zero = implied_fact(context, base_expression, FACT_ZERO)
+                    definitely_negative = implied_fact(context, base_expression, FACT_NEGATIVE)
+                    definitely_nonpositive = implied_fact(context, base_expression, &
                         FACT_NONPOSITIVE)
-                    definitely_positive = context%has(base_expression, FACT_POSITIVE)
-                    definitely_nonnegative = context%has(base_expression, &
+                    definitely_positive = implied_fact(context, base_expression, FACT_POSITIVE)
+                    definitely_nonnegative = implied_fact(context, base_expression, &
                         FACT_NONNEGATIVE)
                     if (definitely_zero) then
                         out = a%int(0_int64)
@@ -2485,16 +2486,16 @@ contains
                         call is_square_power(a, children(1), base_id, square)
                         if (square) then
                             base_expression%id = base_id
-                            definitely_zero = context%has(base_expression, FACT_ZERO)
-                            definitely_negative = context%has(base_expression, &
+                            definitely_zero = implied_fact(context, base_expression, FACT_ZERO)
+                            definitely_negative = implied_fact(context, base_expression, &
                                 FACT_NEGATIVE)
-                            definitely_nonpositive = context%has(base_expression, &
+                            definitely_nonpositive = implied_fact(context, base_expression, &
                                 FACT_NONPOSITIVE)
-                            definitely_positive = context%has(base_expression, &
+                            definitely_positive = implied_fact(context, base_expression, &
                                 FACT_POSITIVE)
-                            definitely_nonnegative = context%has(base_expression, &
+                            definitely_nonnegative = implied_fact(context, base_expression, &
                                 FACT_NONNEGATIVE)
-                            real_valued = context%has(base_expression, FACT_REAL)
+                            real_valued = implied_fact(context, base_expression, FACT_REAL)
                             if (definitely_zero) then
                                 out = a%int(0_int64)
                             else if (definitely_positive .or. definitely_nonnegative) then
@@ -2508,6 +2509,8 @@ contains
                                 out = a%func("abs", abs_argument)
                             end if
                         end if
+                    else if (a%kind_of(children(1)) == NK_MUL) then
+                        call split_root_of_product(a, children(1), context, out)
                     end if
                 end if
             end if
@@ -2518,6 +2521,54 @@ contains
         done(id) = .true.
         memo(id) = out
     end function contextual_id
+
+    !> sqrt(f_1 ... f_n) = sqrt(f_1) ... sqrt(f_n) when every f_i is
+    !> nonnegative, with sqrt(b**(2k)) = b**k, (-b)**k or abs(b)**k by the
+    !> sign of b. out is unchanged unless some factor loses its root.
+    subroutine split_root_of_product(a, product, context, out)
+        type(arena_t), target, intent(inout) :: a
+        integer, intent(in) :: product
+        type(assumption_context_t), intent(in) :: context
+        integer, intent(inout) :: out
+        type(expr_t) :: factor_expression, base_expression
+        integer, allocatable :: roots(:)
+        integer :: k, factor, base, half, one(1), pair(2)
+        integer(int64) :: n, d
+        logical :: exact, changed
+
+        factor_expression%a => a
+        factor_expression%generation = a%generation_value()
+        base_expression = factor_expression
+        allocate (roots(a%nargs_of(product)))
+        changed = .false.
+        do k = 1, a%nargs_of(product)
+            factor = a%arg_of(product, k)
+            factor_expression%id = factor
+            if (.not. implied_fact(context, factor_expression, FACT_NONNEGATIVE)) return
+            one(1) = factor
+            roots(k) = a%func("sqrt", one)
+            if (a%kind_of(factor) /= NK_POW) cycle
+            call exact_value(a, a%arg_of(factor, 2), n, d, exact)
+            if (.not. exact .or. d /= 1_int64 .or. mod(n, 2_int64) /= 0_int64) cycle
+            base = a%arg_of(factor, 1)
+            half = a%int(n/2_int64)
+            base_expression%id = base
+            if (implied_fact(context, base_expression, FACT_NONNEGATIVE)) then
+                roots(k) = simplify_power(a, base, half)
+            else if (implied_fact(context, base_expression, FACT_NONPOSITIVE)) then
+                pair(1) = a%int(-1_int64)
+                pair(2) = base
+                roots(k) = simplify_power(a, simplify_mul(a, pair), half)
+            else if (implied_fact(context, base_expression, FACT_REAL)) then
+                one(1) = base
+                roots(k) = simplify_power(a, a%func("abs", one), half)
+            else
+                cycle
+            end if
+            changed = .true.
+        end do
+        if (changed) out = simplify_mul(a, roots)
+    end subroutine split_root_of_product
 
     !> `(a**p)**q = a**(p*q)` for rational `p`, `q`, when `a` is positive.
     !>
@@ -2557,7 +2608,7 @@ contains
         inner_expression%a => a
         inner_expression%id = inner_base
         inner_expression%generation = a%generation_value()
-        if (.not. context%has(inner_expression, FACT_POSITIVE)) return
+        if (.not. implied_fact(context, inner_expression, FACT_POSITIVE)) return
 
         call checked_mul(n_outer, n_inner, n_combined, exact)
         if (.not. exact) return
