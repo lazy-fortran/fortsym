@@ -113,6 +113,10 @@ module fortsym_expr
         module procedure oo_in, oo_here
     end interface oo_expr
 
+    interface zoo_expr
+        module procedure zoo_in, zoo_here
+    end interface zoo_expr
+
     interface func
         module procedure func_args, func_here
     end interface func
@@ -134,7 +138,7 @@ module fortsym_expr
     end interface operator(/)
 
     interface operator(**)
-        module procedure pow_ee, pow_ei, pow_er
+        module procedure pow_ee, pow_ei, pow_er, pow_ie, pow_re
     end interface operator(**)
 
     interface operator(==)
@@ -406,11 +410,16 @@ contains
     !> Complex infinity as a structural sentinel. It is deliberately not a
     !> numeric value: finite evaluation, arithmetic, and real-kernel emission
     !> must reject it until their domain rules are implemented.
-    function zoo_expr(a) result(e)
+    function zoo_here() result(e)
+        type(expr_t) :: e
+        e = const(current_arena(), "zoo")
+    end function zoo_here
+
+    function zoo_in(a) result(e)
         type(arena_t), target, intent(inout) :: a
         type(expr_t)                         :: e
         e = const(a, "zoo")
-    end function zoo_expr
+    end function zoo_in
 
     !> Undefined/NaN as a structural sentinel. It is deliberately not a
     !> floating NaN: numerical evaluation and finite kernel emission must
@@ -1067,6 +1076,21 @@ contains
         type(expr_t)             :: e
         e = pow_ee(x, lift_int(x%a, v))
     end function pow_ei
+
+    !> v**x for an integer base, as 2**k.
+    impure elemental function pow_ie(v, x) result(e)
+        integer, intent(in) :: v
+        type(expr_t), intent(in) :: x
+        type(expr_t)             :: e
+        e = pow_ee(lift_int(x%a, v), x)
+    end function pow_ie
+
+    impure elemental function pow_re(v, x) result(e)
+        real(dp), intent(in) :: v
+        type(expr_t), intent(in) :: x
+        type(expr_t)             :: e
+        e = pow_ee(lift_real(x%a, v), x)
+    end function pow_re
 
     impure elemental function pow_er(x, v) result(e)
         type(expr_t), intent(in) :: x
