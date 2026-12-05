@@ -13,14 +13,14 @@ program example_cylindrical_coordinates
     type(arena_t), pointer :: arena
     type(chart_t) :: cylindrical
     type(metric_t) :: cylindrical_metric
-    type(expr_t) :: coordinates(DIM), position(DIM)
+    type(expr_t) :: coordinates(chart_dim), position(chart_dim)
     type(expr_t) :: rho, theta, zeta
-    type(expr_t) :: basis(DIM, DIM), reciprocal(DIM, DIM)
-    type(expr_t) :: metric(DIM, DIM), inverse(DIM, DIM)
-    type(expr_t) :: metric_components(DIM, DIM)
+    type(expr_t) :: basis(chart_dim, chart_dim), reciprocal(chart_dim, chart_dim)
+    type(expr_t) :: metric(chart_dim, chart_dim), inverse(chart_dim, chart_dim)
+    type(expr_t) :: metric_components(chart_dim, chart_dim)
     type(expr_t) :: jacobian_value, sqrtg_value
-    type(expr_t) :: gradient(DIM), vector_value(DIM), curl_value(DIM)
-    type(expr_t) :: scalar_value, covector_value(DIM), laplacian_value
+    type(expr_t) :: gradient(chart_dim), vector_value(chart_dim), curl_value(chart_dim)
+    type(expr_t) :: scalar_value, covector_value(chart_dim), laplacian_value
     type(tensor_t) :: christoffel_value
     type(engine_result_t) :: checked
     integer :: i, j, k, indices(3)
@@ -51,10 +51,10 @@ program example_cylindrical_coordinates
     inverse = metric_contravariant_owner(cylindrical_metric)
     christoffel_value = christoffel_tensor(cylindrical_metric)
 
-    do i = 1, DIM
-        do j = 1, DIM
+    do i = 1, chart_dim
+        do j = 1, chart_dim
             scalar_value = reciprocal(1, i)*basis(1, j)
-            do k = 2, DIM
+            do k = 2, chart_dim
                 scalar_value = scalar_value + reciprocal(k, i)*basis(k, j)
             end do
             if (i == j) scalar_value = scalar_value - 1

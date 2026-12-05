@@ -16,13 +16,13 @@ program example_boozer_coordinates
     type(arena_t), pointer :: arena
     type(chart_t) :: boozer_chart
     type(metric_t) :: metric_owner
-    type(expr_t) :: coordinates(DIM), position(DIM)
+    type(expr_t) :: coordinates(chart_dim), position(chart_dim)
     type(expr_t) :: psi, theta, phi, h0, epsilon, h
     type(expr_t) :: i_flux, g_flux
-    type(expr_t) :: metric_components(DIM, DIM), b_covariant_values(DIM)
-    type(expr_t) :: b_contravariant_values(DIM), volume_density
+    type(expr_t) :: metric_components(chart_dim, chart_dim), b_covariant_values(chart_dim)
+    type(expr_t) :: b_contravariant_values(chart_dim), volume_density
     type(expr_t) :: boozer_residual(BOOZER_RESIDUAL_COUNT)
-    type(expr_t) :: grad_psi(DIM), b_dot_grad_psi
+    type(expr_t) :: grad_psi(chart_dim), b_dot_grad_psi
     type(flux_coordinate_t) :: flux_owner
     integer :: indices_empty(0)
     type(tensor_t) :: b_covariant, b_contravariant, divergence_value

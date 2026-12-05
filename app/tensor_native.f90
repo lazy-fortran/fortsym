@@ -6,7 +6,7 @@ program tensor_native
 
     type(arena_t), pointer :: arena
     type(chart_t) :: chart
-    type(expr_t) :: u(DIM), position(DIM), values(DIM), expected
+    type(expr_t) :: u(chart_dim), position(chart_dim), values(chart_dim), expected
     type(tensor_t) :: vup, vdown, roundtrip, outer, dot
     type(engine_result_t) :: checked
     integer :: indices(1), empty(0), i
@@ -26,7 +26,7 @@ program tensor_native
     vup = vector(chart, values)
     vdown = lower(chart, vup, 1)
     roundtrip = raise(chart, vdown, 1)
-    do i = 1, DIM
+    do i = 1, chart_dim
         indices(1) = i
         checked = zero_test(tensor_component(roundtrip, indices) - values(i))
         if (.not. checked%ok .or. checked%verdict /= VERDICT_TRUE) then

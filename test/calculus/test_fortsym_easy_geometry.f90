@@ -12,9 +12,9 @@ program test_fortsym_easy_geometry
     type(arena_t), pointer :: arena
     type(symengine_engine_t) :: engine
     type(suite_t) :: suite
-    type(expr_t) :: z, radius, phi, coordinates(DIM), position(DIM)
-    type(expr_t) :: explicit_coordinates(DIM)
-    type(expr_t) :: covariant(DIM, DIM), contravariant(DIM, DIM)
+    type(expr_t) :: z, radius, phi, coordinates(chart_dim), position(chart_dim)
+    type(expr_t) :: explicit_coordinates(chart_dim)
+    type(expr_t) :: covariant(chart_dim, chart_dim), contravariant(chart_dim, chart_dim)
     type(chart_t) :: cylindrical, explicit_chart
     type(metric_t) :: chart_metric, explicit_metric, supplied_metric
     integer :: i, j
@@ -50,8 +50,8 @@ program test_fortsym_easy_geometry
         jacobian(cylindrical) - radius)
     call check_identity(suite, engine, "cylindrical sqrtg square", &
         sqrtg(cylindrical)**2 - radius**2)
-    do i = 1, DIM
-        do j = 1, DIM
+    do i = 1, chart_dim
+        do j = 1, chart_dim
             if (i /= j) then
                 call check_identity(suite, engine, "cylindrical off-diagonal metric", &
                     covariant(i, j))

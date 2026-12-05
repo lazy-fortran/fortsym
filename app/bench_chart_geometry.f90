@@ -11,9 +11,9 @@ program bench_chart_geometry
     integer :: k
     real(real64) :: started, elapsed
     type(arena_t), pointer :: arena
-    type(expr_t) :: radius, phi, z, coordinates(DIM), position(DIM)
-    type(expr_t) :: basis(DIM, DIM), inverse_basis(DIM, DIM)
-    type(expr_t) :: metric_values(DIM, DIM), inverse_metric(DIM, DIM)
+    type(expr_t) :: radius, phi, z, coordinates(chart_dim), position(chart_dim)
+    type(expr_t) :: basis(chart_dim, chart_dim), inverse_basis(chart_dim, chart_dim)
+    type(expr_t) :: metric_values(chart_dim, chart_dim), inverse_metric(chart_dim, chart_dim)
     type(expr_t) :: last_jacobian, last_sqrtg
     type(chart_t) :: chart_value
 

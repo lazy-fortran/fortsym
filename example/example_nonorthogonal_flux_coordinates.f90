@@ -14,10 +14,10 @@ program example_nonorthogonal_flux_coordinates
     type(chart_t) :: chart
     type(flux_coordinate_t) :: clebsch
     type(magnetic_chart_t) :: magnetic_owner
-    type(expr_t) :: coordinates(DIM), position(DIM), potential(DIM)
+    type(expr_t) :: coordinates(chart_dim), position(chart_dim), potential(chart_dim)
     type(expr_t) :: psi, theta, phi, kappa
-    type(expr_t) :: metric(DIM, DIM), b(DIM), b_lower(DIM), b_density_values(DIM)
-    type(expr_t) :: recovered(DIM), clebsch_values(CLEBSCH_RESIDUAL_COUNT)
+    type(expr_t) :: metric(chart_dim, chart_dim), b(chart_dim), b_lower(chart_dim), b_density_values(chart_dim)
+    type(expr_t) :: recovered(chart_dim), clebsch_values(CLEBSCH_RESIDUAL_COUNT)
     type(tensor_t) :: b_upper, b_covariant, b_roundtrip, b_density_tensor
     type(form_t) :: volume_value, flux_form, flux_from_b, closed_form
     type(engine_result_t) :: checked

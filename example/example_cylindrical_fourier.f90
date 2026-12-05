@@ -10,9 +10,9 @@ program example_cylindrical_fourier
 
     type(arena_t), pointer :: arena
     type(chart_t) :: cylindrical
-    type(expr_t) :: coordinates(DIM), position(DIM), potential(DIM)
-    type(expr_t) :: z, radius, phi, mode, density_value(DIM)
-    type(expr_t) :: expected(DIM)
+    type(expr_t) :: coordinates(chart_dim), position(chart_dim), potential(chart_dim)
+    type(expr_t) :: z, radius, phi, mode, density_value(chart_dim)
+    type(expr_t) :: expected(chart_dim)
     type(engine_result_t) :: checked
     type(expr_t) :: displayed
 

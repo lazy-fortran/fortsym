@@ -8,7 +8,7 @@ program forms_native
 
     type(arena_t), pointer :: arena
     type(chart_t) :: chart
-    type(expr_t) :: u(DIM), position(DIM), potential(DIM), b_vector(DIM)
+    type(expr_t) :: u(chart_dim), position(chart_dim), potential(chart_dim), b_vector(chart_dim)
     type(expr_t) :: args(2)
     type(form_t) :: potential_form, magnetic_form, volume, flux_form
     type(engine_result_t) :: checked

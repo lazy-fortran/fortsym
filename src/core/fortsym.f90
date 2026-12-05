@@ -59,7 +59,7 @@ module fortsym
         serialize_expression, deserialize_expression, assess_identity, &
         assess_equivalence, evidence_json, emit_backend_kernel
     use fortsym_ode, only: solve_ode
-    use fortsym_chart, only: DIM, chart_t, coords, chart_create, chart_create_on_patch, &
+    use fortsym_chart, only: chart_dim => DIM, chart_t, coords, chart_create, chart_create_on_patch, &
         chart_valid, chart_has_patch, chart_patch, covariant_basis, &
         reciprocal_basis, chart_metric_covariant => metric_covariant, &
         chart_metric_contravariant => metric_contravariant, sqrtg, &
@@ -299,7 +299,7 @@ module fortsym
         deserialize_expression, assess_identity, assess_equivalence, &
         evidence_json, emit_backend_kernel
     public :: solve_ode
-    public :: DIM, chart_t, coords, make_chart, chart_create, chart_create_on_patch, chart_valid, &
+    public :: chart_dim, chart_t, coords, make_chart, chart_create, chart_create_on_patch, chart_valid, &
         chart_has_patch, chart_patch, covariant_basis, reciprocal_basis, &
         metric_covariant, metric_contravariant, sqrtg, surface_measure, jacobian, &
         christoffel, grad, divergence, div_density, field_line_derivative, curl, &
@@ -489,7 +489,7 @@ contains
 
     !> Default-state chart constructor: `c = make_chart(u, position)`.
     function chart_default(u, position) result(c)
-        type(expr_t), intent(in) :: u(DIM), position(DIM)
+        type(expr_t), intent(in) :: u(chart_dim), position(chart_dim)
         type(chart_t) :: c
 
         c = chart_create(default_arena(), u, position)

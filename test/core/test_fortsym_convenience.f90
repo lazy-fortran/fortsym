@@ -223,6 +223,7 @@ program test_fortsym_convenience
         mu + sym("C1")*cos(mu) + sym("C2")*sin(mu), failures)
     value = factorial(num(5))
     call check("factorial evaluates integers", value == num(120), failures)
+    call check("use fortsym leaves the intrinsic dim", dim(5, 3) == 2, failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &
