@@ -607,6 +607,11 @@ program test_fortsym_convenience
         size(roots) == 1, failures)
     if (good .and. size(roots) == 1) call check("root of exp(x) + x is -W(1)", &
         roots(1) == -lambertw(num(1)), failures)
+    call check("an integer base takes an expression exponent", &
+        2**mu == num(2)**mu .and. (-1)**mu == num(-1)**mu, failures)
+    call check("a real base takes an expression exponent", &
+        2.5d0**mu == real_expr(2.5d0)**mu, failures)
+    call check("zoo_expr needs no arena", zoo_expr() == zoo_expr(mu%a), failures)
     call check("the derivative of W", simplify(diff(lambertw(mu), mu) - &
         lambertw(mu)/(mu*(1 + lambertw(mu)))) == num(0), failures)
 
