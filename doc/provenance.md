@@ -114,6 +114,13 @@ Little and O'Shea, *Ideals, Varieties, and Algorithms*, 4th ed., 2015,
 chapter 3). No external implementation or tests were adapted. The oracles are
 the solution sets SymPy 1.14's solve returns for the same systems.
 
+`src/algebra/fortsym_rsolve.f90` is an original implementation of the
+characteristic-root and undetermined-coefficient method for linear recurrences
+with constant coefficients (Elaydi, *An Introduction to Difference Equations*,
+3rd ed., 2005, sections 2.3 and 2.4). No external implementation or tests were
+adapted. The oracles are the sequences obtained by iterating each recurrence
+and the closed forms SymPy 1.14's rsolve returns.
+
 `src/algebra/fortsym_eigen.f90` is an original implementation of textbook
 exact linear algebra: Gauss-Jordan elimination whose pivots are proved nonzero,
 the characteristic polynomial by Faddeev-LeVerrier, eigenvectors as null spaces,
