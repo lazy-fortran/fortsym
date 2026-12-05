@@ -401,13 +401,6 @@ contains
         end select
     end function apply
 
-    !> Real integer-order modified Bessel I_n, evaluated without relying on a
-    !> compiler-specific intrinsic. The series is stable for the moderate
-    !> arguments used by the evaluator and preserves I_{-n}=I_n.
-    !> Complete elliptic integral K(m) (first) or E(m) (second kind) for
-    !> m < 1 by the arithmetic-geometric mean, DLMF 19.8.1 and 19.8.6:
-    !> K = pi/(2 M(1, sqrt(1-m))), E = K (1 - sum_n 2**(n-1) c_n**2),
-    !> c_0**2 = m, c_(n+1) = (a_n - g_n)/2.
     !> The principal branch of W(x)*exp(W(x)) = x for x >= -1/e by Halley's
     !> iteration, started from the branch-point series near -1/e, from
     !> log(1 + x) for moderate x and from log(x) - log(log(x)) for large x.
@@ -435,6 +428,13 @@ contains
         end do
     end function lambert_w0
 
+    !> Real integer-order modified Bessel I_n, evaluated without relying on a
+    !> compiler-specific intrinsic. The series is stable for the moderate
+    !> arguments used by the evaluator and preserves I_{-n}=I_n.
+    !> Complete elliptic integral K(m) (first) or E(m) (second kind) for
+    !> m < 1 by the arithmetic-geometric mean, DLMF 19.8.1 and 19.8.6:
+    !> K = pi/(2 M(1, sqrt(1-m))), E = K (1 - sum_n 2**(n-1) c_n**2),
+    !> c_0**2 = m, c_(n+1) = (a_n - g_n)/2.
     pure function complete_elliptic(m, first_kind) result(value)
         real(dp), intent(in) :: m
         logical, intent(in) :: first_kind
