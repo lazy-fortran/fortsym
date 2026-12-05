@@ -19,6 +19,13 @@ title: Calculus
 | `series(f, x, a, n)` | the Taylor polynomial of degree `n` about `a` |
 | `summation(f, k, a, b)` | the sum over k = a, ..., b in closed form; with `b = oo_expr()` the infinite series, `oo_expr()` when it diverges |
 | `product(f, k, a, b)` | the product over k = a, ..., b |
+| `dsolve(eq, f, x)`, `dsolve(eq, f, x, x0, values)` | the solutions of an ordinary differential equation in `f = func("f", [x])`, with constants `C1`, `C2`, ... or fixed by f(x0), f'(x0), ... |
+| `factorial(n)` | n! as `gamma(n + 1)`, evaluated for an integer n |
+
+`dsolve` solves linear equations with constant coefficients of any order,
+linear first-order equations, and separable first-order equations
+f' = g(x) h(f). A forcing term is handled by variation of parameters. Every
+solution is substituted into the equation and checked.
 
 An integral, limit or sum without a proved closed form is refused, never
 returned unevaluated. [Derivatives](derivatives.html) covers gradients,

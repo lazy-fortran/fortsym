@@ -51,6 +51,7 @@ module fortsym
     use fortsym_sums, only: sum_closed_form, product_closed_form
     use fortsym_limit_rules, only: limit_by_rules
     use fortsym_infinite_sums, only: infinite_sum
+    use fortsym_dsolve, only: dsolve_equation
     use fortsym_poly, only: poly_together, poly_cancel, poly_apart, poly_collect
     use fortsym_backend, only: BACKEND_PROTOCOL_VERSION, EXPRESSION_SCHEMA, &
         BACKEND_PROVED, BACKEND_DISPROVED, BACKEND_UNKNOWN, &
@@ -282,7 +283,8 @@ module fortsym
     public :: subs, diff, integrate, limit, summation, product, simplify, refine, &
         expand, factor, cancel, apart, together, collect, &
         series, series_coeff, solve, linsolve, det, minor, rank, inv, &
-        nullspace, rref, matmul, evalf, latex, operation_count, free_symbols
+        nullspace, rref, matmul, evalf, latex, operation_count, free_symbols, &
+        dsolve, factorial
     public :: re_part, im_part, conjugate, arg_of, abs_of, complex_expand
     public :: kernel_spec_t, emit_kernel, kernel, KERNEL_SUBROUTINE
     public :: write(formatted)
@@ -1553,6 +1555,50 @@ contains
             allocate (roots(0))
         end if
     end function solve
+
+    !> The solutions f(x) of an ordinary differential equation in the unknown
+    !> `f = func("f", [x])`, given as a residual or `equal(lhs, rhs)` with
+    !> `diff(f, x)`, `diff(f, x, 2)`, ... Linear equations with constant
+    !> coefficients, linear first-order and separable first-order equations
+    !> are solved; the constants are C1, C2, ... unless the initial values
+    !> f(x0) = values(1), f'(x0) = values(2), ... fix them.
+    function dsolve(equation, f, x, x0, values, ok, message) result(solutions)
+        type(expr_t), intent(in) :: equation, f, x
+        type(expr_t), intent(in), optional :: x0, values(:)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t), allocatable :: solutions(:)
+        logical :: good
+        character(:), allocatable :: why
+
+        call require_pair("dsolve", equation, f)
+        call require_pair("dsolve", equation, x)
+        if (present(x0) .and. present(values)) then
+            call dsolve_equation(equation%a, equation, f, x, solutions, good, why, &
+                x0, values)
+        else
+            call dsolve_equation(equation%a, equation, f, x, solutions, good, why)
+        end if
+        call settle("dsolve", good, why, ok, message)
+        if (.not. good) then
+            if (allocated(solutions)) deallocate (solutions)
+            allocate (solutions(0))
+        end if
+    end function dsolve
+
+    !> n! as gamma(n + 1), evaluated for a nonnegative integer n.
+    impure elemental function factorial(n) result(value)
+        type(expr_t), intent(in) :: n
+        type(expr_t) :: value
+        type(engine_result_t) :: evaluated
+        type(native_engine_t) :: engine
+
+        value = gamma(n + 1)
+        if (n%kind() /= NK_INT) return
+        engine = make_native_engine(n%a)
+        evaluated = engine%simplify(value)
+        if (evaluated%ok) value = evaluated%value
+    end function factorial
 
     !> The solution of the linear system `matrix` x = `right_hand_side`.
     function linsolve(matrix, right_hand_side, ok, message) result(values)
