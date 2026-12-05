@@ -51,6 +51,13 @@ Other native operations:
   differentiated with their standard recurrences (DLMF 19.4.1 for the elliptic
   integrals). Generated code calls the corresponding
   [fortnum](https://github.com/lazy-fortran/fortnum) routines.
+- `lambertw(x)` (principal branch), `riemann_zeta(s)` and `polylog(s, z)` have
+  exact special values (zeta at the even and the negative integers from
+  Bernoulli numbers, `polylog` at z = 0, 1, -1 and 1/2 and for integer s <= 1),
+  derivatives `W/(x (1 + W))` and `polylog(s - 1, z)/z`, and real numerical
+  values (`lambertw` for x >= -1/e, `polylog` for -1 <= z <= 1). The Fortran
+  name `riemann_zeta` leaves `zeta` free as a coordinate name. The head prints
+  as `zeta`, as in SymPy. Generated code does not call them yet.
 - Derivatives of opaque functions such as `func("psi", [r, u])` stay symbolic as
   canonical partial-derivative nodes, with mixed partials in sorted order.
 - `fortsym_lie:lie_series` builds the truncated Lie series
