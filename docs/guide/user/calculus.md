@@ -13,7 +13,7 @@ title: Calculus
 | Function | Result |
 | --- | --- |
 | `diff(f, x)`, `diff(f, x, n)` | the derivative and the `n`-th derivative |
-| `integrate(f, x)` | an antiderivative, verified by differentiation; rational functions with linear and quadratic factors, products of polynomials with exponentials, sines and cosines, polynomials times powers of logarithms or inverse trigonometric functions by parts, and substitutions u = g(x) |
+| `integrate(f, x)` | an antiderivative, verified by differentiation; rational functions with linear and quadratic factors, Gaussians through `erf`, square roots of quadratics, powers of `sec` and `csc`, products of polynomials with exponentials, sines and cosines, polynomials times powers of logarithms or inverse trigonometric functions by parts, and substitutions u = g(x) |
 | `integrate(f, x, a, b)` | the definite integral, bounds may be `oo_expr()` or `-oo_expr()` |
 | `limit(f, x, a)`, `limit(f, x, a, dir="+")` | the two-sided or one-sided limit, including poles, `0*oo`, `0/0`, `oo/oo`, `oo - oo` and powers such as `(1 + 1/x)**x`; every limit of an exp-log function by Gruntz's algorithm |
 | `series(f, x, a, n)` | the terms of degree up to `n` about `a`: the Taylor polynomial, or with poles, fractional powers and logarithms the Laurent or Puiseux expansion; `a = oo_expr()` gives the asymptotic expansion in 1/x |

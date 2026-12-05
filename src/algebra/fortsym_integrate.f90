@@ -37,6 +37,10 @@ module fortsym_integrate
     !   * integration by parts for a polynomial times log(u)**n or an inverse
     !     trigonometric or hyperbolic function;
     !   * polynomials times exponentials, sines and cosines;
+    !   * exp of a quadratic with a negative leading coefficient through erf,
+    !     also times an even power of the variable;
+    !   * sqrt(q), 1/sqrt(q) and q**(-3/2) for a quadratic q with numeric
+    !     coefficients, and 1/cos, 1/sin and their squares;
     !   * the substitution u = g(x) for g an argument of a function, the base
     !     of a power or a power x**d of the variable.
     !
@@ -66,7 +70,8 @@ module fortsym_integrate
     use fortsym_expr, only: expr_t, num, rat, sym, is_valid, &
         operator(+), operator(-), operator(*), operator(/), operator(**), &
         operator(==), operator(/=), &
-        sin, cos, tan, asin, atan, sinh, cosh, exp, log, sqrt, abs
+        sin, cos, tan, asin, atan, sinh, cosh, asinh, exp, log, sqrt, abs, erf, &
+        pi_expr
     use fortsym_diff, only: diff
     use fortsym_subs, only: subs
     use fortsym_engine, only: engine_result_t, VERDICT_TRUE, VERDICT_FALSE
@@ -85,10 +90,15 @@ module fortsym_integrate
     ! special value of any elementary function -- an identity that happens to
     ! hold at 0, 1/2 or 1 would otherwise be mistaken for one that holds
     ! everywhere.
-    integer,  parameter :: N_SAMPLES = 6
+    integer,  parameter :: N_SAMPLES = 12
+    ! The second six serve integrands defined only outside (0, 1), such as
+    ! 1/sqrt(x**2 - 1). They are read only when the first six give too few
+    ! defined values.
     real(dp), parameter :: SAMPLES(N_SAMPLES) = [ &
         0.1234567_dp, 0.2718281_dp, 0.4142135_dp, &
-        0.5671432_dp, 0.7320508_dp, 0.8660254_dp]
+        0.5671432_dp, 0.7320508_dp, 0.8660254_dp, &
+        1.2345679_dp, 1.7320508_dp, 2.2360680_dp, &
+        2.9876543_dp, -1.4142136_dp, -2.6457513_dp]
 
     ! Samples where both sides are undefined carry no information; at least
     ! this many must survive before a numeric agreement counts as evidence.
@@ -217,7 +227,7 @@ contains
         case (NK_POW)
             f = integrate_power(eng, e, v, found, why, real_domain)
         case (NK_FUNC)
-            f = integrate_function(eng, e, v, found, why)
+            f = integrate_function(eng, e, v, found, why, real_domain)
         case default
             why = "no rule for this expression shape"
         end select
@@ -419,6 +429,8 @@ contains
                 f = by_parts(eng, e, v, found, real_domain)
                 if (found) return
                 f = linear_over_quadratic(eng, e, v, found, real_domain)
+                if (found) return
+                f = gaussian_moment(eng, e, v, found, real_domain)
                 if (found) return
                 why = "product of "//itoa(n_active)// &
                     " factors that all depend on the variable: "// &
@@ -741,6 +753,187 @@ contains
         depth = depth - 1
     end function by_parts
 
+    !> exp(c2*v**2 + c1*v + c0) with numeric c2 < 0, by completing the square:
+    !>   sqrt(pi/(-c2))/2 exp(c0 - c1**2/(4 c2)) erf(sqrt(-c2) (v + c1/(2 c2))).
+    function gaussian(eng, exponent, v, found) result(f)
+        type(native_engine_t), intent(inout) :: eng
+        type(expr_t),          intent(in)    :: exponent, v
+        logical,               intent(out)   :: found
+        type(expr_t)                         :: f
+        type(expr_t) :: c2, c1, c0, root
+        real(dp) :: v2, v1, v0
+        logical :: quadratic, n2, n1, n0
+        found = .false.
+        f = num(v%a, 0)
+        call quadratic_in(eng, exponent, v, c2, c1, c0, quadratic)
+        if (.not. quadratic) return
+        call number_of(c2, v2, n2)
+        call number_of(c1, v1, n1)
+        call number_of(c0, v0, n0)
+        if (.not. (n2 .and. n1 .and. n0) .or. v2 >= 0.0_dp) return
+        root = simplified(eng, sqrt(-c2))
+        f = sqrt(pi_expr(v%a))/(2*root)*exp(simplified(eng, c0 - c1*c1/(4*c2)))* &
+            erf(distribute(eng, root, simplified(eng, v + c1/(2*c2))))
+        found = .true.
+    end function gaussian
+
+    !> c v**n exp(c2 v**2 + c0) for even n >= 2 and numeric c2 < 0, by the
+    !> parts reduction
+    !>   integral(v**n e) = v**(n-1) e/(2 c2) - (n-1)/(2 c2) integral(v**(n-2) e).
+    !> Odd n reach the substitution u = v**2 instead.
+    recursive function gaussian_moment(eng, e, v, found, real_domain) result(f)
+        type(native_engine_t), intent(inout) :: eng
+        type(expr_t),          intent(in)    :: e, v
+        logical,               intent(out)   :: found
+        logical,               intent(in)    :: real_domain
+        type(expr_t)                         :: f
+        type(expr_t) :: coefficient, gauss, factor, exponent, c2, c1, c0, rest
+        character(:), allocatable :: reason
+        real(dp) :: v2, v1
+        logical :: quadratic, n2, n1, have_gauss
+        integer :: k, n
+        found = .false.
+        f = num(e%a, 0)
+        if (e%kind() /= NK_MUL) return
+        coefficient = num(e%a, 1)
+        have_gauss = .false.
+        n = 0
+        do k = 1, e%nargs()
+            factor = e%arg(k)
+            if (.not. has_var(factor, v)) then
+                coefficient = coefficient*factor
+            else if (factor == v) then
+                n = n + 1
+            else if (factor%kind() == NK_POW) then
+                exponent = factor%arg(2)
+                if (.not. (factor%arg(1) == v) .or. exponent%kind() /= NK_INT) return
+                if (exponent%int_value() < 1 .or. exponent%int_value() > 64) return
+                n = n + int(exponent%int_value())
+            else if (is_exp(factor) .and. .not. have_gauss) then
+                gauss = factor
+                have_gauss = .true.
+            else
+                return
+            end if
+        end do
+        if (.not. have_gauss .or. n < 2 .or. mod(n, 2) /= 0) return
+        call quadratic_in(eng, gauss%arg(1), v, c2, c1, c0, quadratic)
+        if (.not. quadratic) return
+        call number_of(c2, v2, n2)
+        call number_of(c1, v1, n1)
+        if (.not. (n2 .and. n1) .or. v2 >= 0.0_dp .or. v1 /= 0.0_dp) return
+        if (n == 2) then
+            rest = gaussian(eng, gauss%arg(1), v, found)
+        else
+            rest = antiderivative(eng, simplified(eng, v**(n - 2)*gauss), v, found, &
+                reason, real_domain)
+        end if
+        if (.not. found) return
+        f = simplified(eng, coefficient*(v**(n - 1)*gauss/(2*c2) - (n - 1)/(2*c2)*rest))
+    end function gaussian_moment
+
+    !> q**p for a quadratic q = c2*v**2 + c1*v + c0 with numeric coefficients,
+    !> D = c1**2 - 4 c2 c0 /= 0 and q' = 2 c2 v + c1:
+    !>   integral(q**(-1/2)) = asinh(q'/sqrt(-D))/sqrt(c2)           (c2 > 0, D < 0),
+    !>                       = log|q' + 2 sqrt(c2) sqrt(q)|/sqrt(c2) (c2 > 0, D > 0),
+    !>   integral(q**(1/2))  = q' sqrt(q)/(4 c2) - D/(8 c2) integral(q**(-1/2)),
+    !>   integral(q**(-3/2)) = -2 q'/(D sqrt(q)).
+    !> c2 < 0 with q**(-1/2) is the arcsine of integrate_quadratic.
+    recursive function root_of_quadratic(eng, q, p, v, found, real_domain) result(f)
+        type(native_engine_t), intent(inout) :: eng
+        type(expr_t),          intent(in)    :: q, p, v
+        logical,               intent(out)   :: found
+        logical,               intent(in)    :: real_domain
+        type(expr_t)                         :: f
+        type(expr_t) :: c2, c1, c0, d, qp, inverse
+        character(:), allocatable :: reason
+        real(dp) :: v2, v1, v0, disc
+        logical :: quadratic, n2, n1, n0, recognised
+        found = .false.
+        f = num(v%a, 0)
+        call quadratic_in(eng, q, v, c2, c1, c0, quadratic)
+        if (.not. quadratic) return
+        call number_of(c2, v2, n2)
+        call number_of(c1, v1, n1)
+        call number_of(c0, v0, n0)
+        if (.not. (n2 .and. n1 .and. n0) .or. v2 == 0.0_dp) return
+        d = simplified(eng, c1*c1 - 4*c2*c0)
+        if (d == num(v%a, 0)) return
+        call number_of(d, disc, n0)
+        if (.not. n0) return
+        qp = 2*c2*v + c1
+        if (exponent_equals(p, -3_int64, 2_int64)) then
+            f = simplified(eng, -2*qp/(d*sqrt(q)))
+            found = .true.
+        else if (exponent_equals(p, -1_int64, 2_int64)) then
+            if (v2 < 0.0_dp) then
+                f = integrate_quadratic(eng, q, .false., v, found, recognised, reason)
+            else if (disc < 0.0_dp) then
+                f = asinh(distribute(eng, 1/simplified(eng, sqrt(-d)), qp))/ &
+                    simplified(eng, sqrt(c2))
+                found = .true.
+            else
+                if (real_domain) then
+                    f = log(abs(qp + 2*sqrt(c2)*sqrt(q)))/simplified(eng, sqrt(c2))
+                else
+                    f = log(qp + 2*sqrt(c2)*sqrt(q))/simplified(eng, sqrt(c2))
+                end if
+                found = .true.
+            end if
+        else if (exponent_equals(p, 1_int64, 2_int64)) then
+            inverse = root_of_quadratic(eng, q, rat(v%a, -1_int64, 2_int64), v, found, &
+                real_domain)
+            if (found) f = simplified(eng, qp*sqrt(q)/(4*c2)) + &
+                distribute(eng, simplified(eng, -d/(8*c2)), inverse)
+        end if
+    end function root_of_quadratic
+
+    !> 1/cos(u), 1/sin(u) and their squares for u = s*v + b:
+    !>   integral(1/cos(u)) = (log(sin(u) + 1) - log(sin(u) - 1))/(2 s),
+    !>   integral(1/sin(u)) = (log(cos(u) - 1) - log(cos(u) + 1))/(2 s),
+    !>   integral(1/cos(u)**2) = tan(u)/s,
+    !>   integral(1/sin(u)**2) = -cos(u)/(s sin(u)),
+    !> with absolute values in the logarithms in the real domain.
+    function reciprocal_trig(eng, base, expo, v, found, real_domain) result(f)
+        type(native_engine_t), intent(inout) :: eng
+        type(expr_t),          intent(in)    :: base, expo, v
+        logical,               intent(out)   :: found
+        logical,               intent(in)    :: real_domain
+        type(expr_t)                         :: f
+        type(expr_t) :: u, slope, offset, w
+        character(:), allocatable :: name
+        logical :: linear
+        found = .false.
+        f = num(v%a, 0)
+        if (base%kind() /= NK_FUNC .or. base%nargs() /= 1) return
+        name = chars(base%name())
+        if (name /= "sin" .and. name /= "cos") return
+        if (expo%int_value() /= -1 .and. expo%int_value() /= -2) return
+        u = base%arg(1)
+        call linear_in(eng, u, v, slope, offset, linear)
+        if (.not. linear) return
+        if (expo%int_value() == -2) then
+            if (name == "cos") then
+                f = tan(u)/slope
+            else
+                f = -cos(u)/(slope*sin(u))
+            end if
+        else
+            if (name == "cos") then
+                w = sin(u)
+            else
+                w = cos(u)
+            end if
+            if (real_domain) then
+                f = (log(abs(w + 1)) - log(abs(w - 1)))/(2*slope)
+            else
+                f = (log(w + 1) - log(w - 1))/(2*slope)
+            end if
+            if (name == "sin") f = -f
+        end if
+        found = .true.
+    end function reciprocal_trig
+
     !> c*s with c distributed over the terms of a sum s, so that like terms of
     !> the enclosing result can merge.
     function distribute(eng, c, s) result(r)
@@ -1034,6 +1227,14 @@ contains
                 if (found) return
             end if
         end if
+        if (numeric_expo .and. expo%kind() == NK_RAT) then
+            f = root_of_quadratic(eng, base, expo, v, found, real_domain)
+            if (found) return
+        end if
+        if (expo%kind() == NK_INT) then
+            f = reciprocal_trig(eng, base, expo, v, found, real_domain)
+            if (found) return
+        end if
 
         call linear_in(eng, base, v, slope, offset, linear)
         if (.not. linear) then
@@ -1136,8 +1337,8 @@ contains
                     "algorithm this module does not implement"
                 return
             end if
-            root = sqrt(-(c1*c1 - 4*c2*c0))
-            u = (2*c2*v + c1)/root
+            root = simplified(eng, sqrt(-(c1*c1 - 4*c2*c0)))
+            u = distribute(eng, 1/root, 2*c2*v + c1)
             f = 2*atan(u)/root
             found = .true.
             return
@@ -1270,11 +1471,12 @@ contains
     !> other argument is refused, since a general substitution would need to
     !> find the inner function's derivative among the other factors, and there
     !> are no other factors by the time this is reached.
-    function integrate_function(eng, e, v, found, why) result(f)
+    function integrate_function(eng, e, v, found, why, real_domain) result(f)
         type(native_engine_t),     intent(inout) :: eng
         type(expr_t),              intent(in)    :: e, v
         logical,                   intent(out)   :: found
         character(:), allocatable, intent(out)   :: why
+        logical,                   intent(in)    :: real_domain
         type(expr_t)                             :: f
         type(expr_t) :: u, slope, offset, primitive
         character(:), allocatable :: name
@@ -1292,6 +1494,14 @@ contains
         end if
 
         u = e%arg(1)
+        if (name == "exp") then
+            f = gaussian(eng, u, v, found)
+            if (found) return
+        else if (name == "sqrt") then
+            f = root_of_quadratic(eng, u, rat(e%a, 1_int64, 2_int64), v, found, &
+                real_domain)
+            if (found) return
+        end if
         call linear_in(eng, u, v, slope, offset, linear)
         if (.not. linear) then
             why = name//" of an argument that is not linear in the "// &
@@ -1410,6 +1620,7 @@ contains
 
         usable = 0
         do k = 1, N_SAMPLES
+            if (k == 7 .and. usable >= MIN_USABLE_SAMPLES) exit
             call set_variable(b, chars(v%name()), SAMPLES(k))
             left = eval_expr(derivative, b, left_ok)
             right = eval_expr(integrand, b, right_ok)

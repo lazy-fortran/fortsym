@@ -49,6 +49,7 @@ program test_fortsym_integrate
     call test_atan_and_asin()
     call test_partial_fractions()
     call test_parts_and_quadratics()
+    call test_gauss_roots_secants()
     call test_symbolic_constant_factor()
     call test_negative_log_arguments()
     call test_log_dynamic_range()
@@ -296,6 +297,30 @@ contains
         call check_against_quadrature("int x**3*exp(-x**2) dx", x**3*exp(-x**2), &
             0.0_dp, 2.0_dp)
     end subroutine test_parts_and_quadratics
+
+    !> Gaussians through erf, square roots of quadratics and powers of sec
+    !> and csc.
+    subroutine test_gauss_roots_secants()
+        call check_against_quadrature("int exp(-x**2) dx", exp(-x**2), -1.0_dp, 2.0_dp)
+        call check_against_quadrature("int x**2*exp(-x**2) dx", x**2*exp(-x**2), &
+            -1.0_dp, 2.0_dp)
+        call check_against_quadrature("int x**4*exp(-2*x**2) dx", x**4*exp(-2*x**2), &
+            -1.0_dp, 2.0_dp)
+        call check_against_quadrature("int exp(-x**2+2*x) dx", exp(-x**2 + 2*x), &
+            -1.0_dp, 2.0_dp)
+        call check_against_quadrature("int sqrt(1-x**2) dx", sqrt(1 - x**2), 0.0_dp, 0.9_dp)
+        call check_against_quadrature("int sqrt(x**2+1) dx", sqrt(x**2 + 1), -1.0_dp, 2.0_dp)
+        call check_against_quadrature("int sqrt(x**2+2*x+5) dx", sqrt(x**2 + 2*x + 5), &
+            -1.0_dp, 2.0_dp)
+        call check_against_quadrature("int 1/sqrt(x**2-1) dx", 1/sqrt(x**2 - 1), &
+            1.5_dp, 3.0_dp)
+        call check_against_quadrature("int (x**2+4*x+1)**(-3/2) dx", &
+            (x**2 + 4*x + 1)**rat(arena, -3_int64, 2_int64), 0.0_dp, 2.0_dp)
+        call check_against_quadrature("int 1/cos(x) dx", 1/cos(x), 0.0_dp, 1.2_dp)
+        call check_against_quadrature("int 1/sin(x) dx", 1/sin(x), 0.3_dp, 2.0_dp)
+        call check_against_quadrature("int 1/cos(2*x)**2 dx", 1/cos(2*x)**2, 0.0_dp, 0.6_dp)
+        call check_against_quadrature("int 1/sin(x)**2 dx", 1/sin(x)**2, 0.5_dp, 2.0_dp)
+    end subroutine test_gauss_roots_secants
 
     !> A symbol other than the integration variable is a constant. y is bound
     !> to 2.5 on both sides of the comparison, so a factor of y that went
