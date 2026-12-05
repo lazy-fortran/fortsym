@@ -37,6 +37,9 @@ program test_fortsym_easy_geometry
 
     if (.not. chart_valid(cylindrical)) error stop "concise chart invalid"
     if (.not. metric_valid(chart_metric)) error stop "concise metric invalid"
+    ! simplify reduces sin**2 + cos**2 and then cancels the reduced terms.
+    if (.not. (simplify(laplacian(cylindrical, radius**2*cos(phi))) == 3*cos(phi))) &
+        error stop "simplified cylindrical Laplacian of r**2*cos(phi) is not 3*cos(phi)"
     call check_identity(suite, engine, "cylindrical g_rr", covariant(1, 1) - 1)
     call check_identity(suite, engine, "cylindrical g_phiphi", &
         covariant(2, 2) - radius**2)
