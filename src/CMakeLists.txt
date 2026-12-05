@@ -54,6 +54,7 @@ target_sources(fortsym PRIVATE
     algebra/fortsym_complexdom.f90
     algebra/fortsym_defint.f90
     algebra/fortsym_eigen.f90
+    algebra/fortsym_gosper.f90
     algebra/fortsym_integrate.f90
     algebra/fortsym_integrate_adapter.f90
     algebra/fortsym_inequality.f90
