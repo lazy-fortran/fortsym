@@ -163,6 +163,19 @@ program test_fortsym_convenience
     value = limit(tan(mu), mu, pi_expr(default_storage)/2, "-", ok=good)
     call check("limit of tan at its pole from below", good .and. value == oo_expr(), &
         failures)
+    value = summation(1/mu**2, mu, num(1), oo_expr(), ok=good)
+    call check("summation of 1/k**2 to infinity is pi**2/6", &
+        good .and. value == pi_expr(default_storage)**2/6, failures)
+    value = summation(1/(4*mu**2 - 1), mu, num(1), oo_expr(), ok=good)
+    call check("summation telescopes with half-integer shifts", &
+        good .and. value == rat(1, 2), failures)
+    value = summation(sigma**mu/gamma(mu + 1), mu, num(0), oo_expr(), ok=good)
+    call check("summation of x**k/k! is exp(x)", good .and. value == exp(sigma), failures)
+    value = summation((-1/num(2))**mu, mu, num(0), oo_expr(), ok=good)
+    call check("summation of a geometric series", good .and. value == rat(2, 3), failures)
+    value = summation(1/mu, mu, num(1), oo_expr(), ok=good)
+    call check("summation of the harmonic series diverges", &
+        good .and. value == oo_expr(), failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &
