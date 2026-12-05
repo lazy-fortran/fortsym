@@ -131,8 +131,10 @@ int main(void)
                             sizeof message) == FORTSYM_OK);
     assert(fortsym_solve_univariate_inequality(
                arena, quadratic_inequality, x, &inequality_result, message,
-               sizeof message) == FORTSYM_UNSUPPORTED);
-    assert(inequality_result == NULL);
+               sizeof message) == FORTSYM_OK);
+    assert_text(inequality_result, "Or(Less(x, -1), Less(1, x))");
+    fortsym_expr_free(inequality_result);
+    inequality_result = NULL;
     assert(fortsym_sum_closed_form(arena, x2, x, one, three, &sum_result,
                                    message, sizeof message) == FORTSYM_OK);
     assert_text(sum_result, "14");
