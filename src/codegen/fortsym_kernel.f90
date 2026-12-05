@@ -1490,6 +1490,8 @@ contains
         logical                   :: yes
         integer :: e_id
         yes = .false.
+        ! Callers pass any shared node: only a power has an exponent to read.
+        if (a%kind_of(id) /= NK_POW) return
         e_id = a%arg_of(id, 2)
         if (a%kind_of(e_id) /= NK_INT) return
         yes = a%num_of(e_id) < 0_int64
