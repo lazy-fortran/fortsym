@@ -197,8 +197,7 @@ contains
             "values", "List(4, 5, 6)")
         call expect("real table range", &
             "values = Table[i, {i, 0., 1., .5}]"//char(10), &
-            "values", "List(0.0000000000000000E+000, "// &
-            "5.0000000000000000E-001, 1.0000000000000000E+000)")
+            "values", "List(0.0, 0.5, 1.0)")
         call expect("rational table step is not its numerator", &
             "values = Table[i, {i, 0, 1, 1/4}]"//char(10), &
             "values", "List(0, 1/4, 1/2, 3/4, 1)")

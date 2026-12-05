@@ -35,7 +35,7 @@ program test_fortsym_wl_radial_derivative
         end if
         actual = chars(print_expr(b%value))
         if (actual /= &
-                "List(2*a2, 2*a2 + 6*a3*h1, "// &
+                "List(2*a2, 6*a3*h1 + 2*a2, "// &
                 "2*a2 + 6*a3*(h1 + h2), "// &
                 "2*a2 + 6*a3*(h1 + h2 + h3))") then
             print *, "FAIL radial derivative: got ", actual

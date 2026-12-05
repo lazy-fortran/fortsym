@@ -1037,7 +1037,8 @@ contains
         ! Same reason as emit_integer: "- -1.0_dp" is not valid Fortran.
         wrap = v < 0.0_dp .and. context >= PREC_MUL
         if (wrap) call b%append("(")
-        if (d%rational_literals) then
+        ! For reading, the shortest decimal that reads back as the same binary64.
+        if (d%rational_literals .or. d%id == DIA_NATIVE) then
             call b%append(shortest_decimal(v, .false.))
         else if (d%compact_reals) then
             call b%append(compact_real(v))
@@ -1231,13 +1232,15 @@ contains
         type(str_t),     intent(in)    :: names(:)
         type(kernel_binding_t), intent(in), optional :: bindings(:)
         integer :: k, child
+        integer, allocatable :: order(:)
         logical :: wrap
 
         wrap = context > PREC_ADD
         if (wrap) call b%append("(")
 
-        do k = 1, a%nargs_of(id)
-            child = a%arg_of(id, k)
+        order = display_order(a, id, d)
+        do k = 1, size(order)
+            child = order(k)
             if (k == 1) then
                 call emit(b, a, child, d, PREC_ADD, ids, names, bindings)
             else if (is_negative_term(a, child)) then
@@ -1251,6 +1254,63 @@ contains
 
         if (wrap) call b%append(")")
     end subroutine emit_sum
+
+    !> The terms of a sum. For reading they go by descending degree, as in
+    !> x**3 + 3*x**2 + 3*x + 1, keeping the canonical order among equal
+    !> degrees. Kernels keep the canonical order.
+    function display_order(a, id, d) result(order)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        type(dialect_t), intent(in) :: d
+        integer, allocatable :: order(:), degrees(:)
+        integer :: k, j, term, degree
+
+        allocate (order(a%nargs_of(id)))
+        do k = 1, size(order)
+            order(k) = a%arg_of(id, k)
+        end do
+        if (d%id == DIA_FORTRAN .or. size(order) > 256) return
+        allocate (degrees(size(order)))
+        do k = 1, size(order)
+            degrees(k) = term_degree(a, order(k))
+        end do
+        do k = 2, size(order)
+            term = order(k)
+            degree = degrees(k)
+            j = k - 1
+            do while (j >= 1)
+                if (degrees(j) >= degree) exit
+                order(j + 1) = order(j)
+                degrees(j + 1) = degrees(j)
+                j = j - 1
+            end do
+            order(j + 1) = term
+            degrees(j + 1) = degree
+        end do
+    end function display_order
+
+    !> The total degree in the symbols: x**3*y counts 4, sin(x) and numbers 0.
+    recursive function term_degree(a, id) result(degree)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        integer :: degree, k, exponent
+
+        degree = 0
+        select case (a%kind_of(id))
+        case (NK_SYM)
+            degree = 1
+        case (NK_MUL)
+            do k = 1, a%nargs_of(id)
+                degree = degree + term_degree(a, a%arg_of(id, k))
+            end do
+        case (NK_POW)
+            exponent = a%arg_of(id, 2)
+            if (a%kind_of(exponent) == NK_INT) then
+                if (abs(a%num_of(exponent)) < 1000_int64) &
+                    degree = int(a%num_of(exponent))*term_degree(a, a%arg_of(id, 1))
+            end if
+        end select
+    end function term_degree
 
     !> Does this term carry an explicitly negative numeric coefficient?
     function is_negative_term(a, id) result(yes)
@@ -1405,6 +1465,40 @@ contains
         deallocate (factors)
     end subroutine emit_product
 
+    !> Stable reordering of `factors`: numbers, then symbols and their integer
+    !> powers, then everything else.
+    subroutine polynomial_factors_first(a, factors)
+        type(arena_t), intent(in) :: a
+        integer, intent(inout) :: factors(:)
+        integer :: ordered(size(factors)), k, n, rank
+
+        n = 0
+        do rank = 1, 3
+            do k = 1, size(factors)
+                if (factor_rank(a, factors(k)) /= rank) cycle
+                n = n + 1
+                ordered(n) = factors(k)
+            end do
+        end do
+        factors = ordered
+    end subroutine polynomial_factors_first
+
+    integer function factor_rank(a, id) result(rank)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+
+        rank = 3
+        select case (a%kind_of(id))
+        case (NK_INT, NK_RAT, NK_BIG_INT, NK_BIG_RAT, NK_REAL)
+            rank = 1
+        case (NK_SYM)
+            rank = 2
+        case (NK_POW)
+            if (a%kind_of(a%arg_of(id, 1)) == NK_SYM .and. &
+                a%kind_of(a%arg_of(id, 2)) == NK_INT) rank = 2
+        end select
+    end function factor_rank
+
     !> True when a product has an odd number of negative numeric factors.
     !> Engine results may retain several numeric factors, so testing only
     !> whether any factor is negative emits doubled signs for expressions such
@@ -1477,6 +1571,8 @@ contains
             if (nnum > 1 .or. (nnum == 1 .and. nden > 0)) then
                 if (a%kind_of(numer(1)) == NK_RAT) coefficient_den = a%den_of(numer(1))
             end if
+            ! Symbols and their powers before functions and sums: x**4*cos(x).
+            call polynomial_factors_first(a, numer(1:nnum))
         end if
 
         ! A lone reciprocal temporary, or a power of it, prints as itself.
@@ -2482,8 +2578,15 @@ contains
         end if
         do k = 1, nnum
             if (.not. first) call b%append("\,")
-            call emit_latex(b, a, numer(k), PREC_MUL, symbol_names, symbol_values, &
-                magnitude=latex_numeric_negative(a, numer(k)))
+            ! Inside \frac a lone numerator needs no parentheses.
+            if (nnum == 1 .and. coefficient_num == 1_int64 .and. &
+                    (nden > 0 .or. coefficient_den /= 1_int64)) then
+                call emit_latex(b, a, numer(k), 0, symbol_names, symbol_values, &
+                    magnitude=latex_numeric_negative(a, numer(k)))
+            else
+                call emit_latex(b, a, numer(k), PREC_MUL, symbol_names, symbol_values, &
+                    magnitude=latex_numeric_negative(a, numer(k)))
+            end if
             first = .false.
         end do
         if (first) call b%append("1")

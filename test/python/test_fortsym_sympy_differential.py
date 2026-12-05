@@ -2539,7 +2539,7 @@ class SympyDifferentialTest(unittest.TestCase):
 
     def test_signed_zero_documents_native_ieee_extension(self):
         self.assertEqual(str(oracle.Float(-0.0)), "0.0")
-        self.assertEqual(str(native.Float(-0.0)), "-0.0000000000000000E+000")
+        self.assertEqual(str(native.Float(-0.0)), "-0.0")
         self.assertNotEqual(native.Float(-0.0), native.Float(0.0))
 
     def test_nan_domain_rules_match_oracle(self):

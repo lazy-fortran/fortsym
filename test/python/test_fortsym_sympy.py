@@ -36,7 +36,7 @@ class SympySubsetTest(unittest.TestCase):
             text = str(expression)
             self.assertNotIn("+ 0", text)
             self.assertNotIn("- 0", text)
-        self.assertEqual(str(-(mp*iota + np_)), "-(n_p + iota*m_p)")
+        self.assertEqual(str(-(mp*iota + np_)), "-(iota*m_p + n_p)")
         self.assertEqual(-z, 0 - z)
         self.assertEqual(z + 0, z)
         self.assertEqual(sp.Integer(0) + 0, 0)
@@ -2581,8 +2581,8 @@ class SympySubsetTest(unittest.TestCase):
         positive = sp.Float(0.0)
         negative = sp.Float(-0.0)
         self.assertNotEqual(positive, negative)
-        self.assertEqual(str(positive), "0.0000000000000000E+000")
-        self.assertEqual(str(negative), "-0.0000000000000000E+000")
+        self.assertEqual(str(positive), "0.0")
+        self.assertEqual(str(negative), "-0.0")
 
     def test_nan_domain_rules(self):
         x = sp.Symbol("nan_rule_x")
