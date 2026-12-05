@@ -22,20 +22,13 @@ program test_fortsym_convenience
     type(expr_t) :: huge_integer, exact_fraction, relation
     type(expr_t) :: substitution_old(2), substitution_new(2)
     type(expr_t) :: free_expression, pair(2), mapped(2)
+    type(expr_t) :: a2(2, 2), a23(2, 3)
+    type(expr_t), allocatable :: inverse(:, :), basis(:, :), reduced(:, :), squared(:, :)
+    integer, allocatable :: pivots(:)
     character(80) :: printed
     type(expr_t), allocatable :: roots(:)
     type(expr_t) :: linear_matrix(2, 2), linear_right_hand_side(2)
     type(expr_t), allocatable :: linear_values(:)
-    type(expr_t) :: determinant_row_one(2), determinant_row_two(2)
-    type(expr_t) :: determinant_rows(2), determinant_matrix
-    type(expr_t) :: inverse_row, inverse_entry
-    type(expr_t) :: transpose_row, transpose_entry
-    type(expr_t) :: nullspace_row_one(3), nullspace_row_two(3)
-    type(expr_t) :: nullspace_rows(2), nullspace_matrix
-    type(expr_t) :: nullspace_vector, nullspace_entry
-    type(expr_t) :: reduced_matrix, reduced_row, pivot_columns
-    type(expr_t) :: product_row, product_entry
-    type(expr_t) :: sum_row, sum_entry
     type(str_t), allocatable :: free_names(:)
     type(expr_t) :: stale
     type(context_t) :: ctx
@@ -161,105 +154,30 @@ program test_fortsym_convenience
         good .and. size(linear_values) == 2 .and. &
         linear_values(1) == num(default_storage, -4_int64) .and. &
         linear_values(2) == rat(default_storage, 9_int64, 2_int64), failures)
-    determinant_row_one(1) = num(default_storage, 1_int64)
-    determinant_row_one(2) = num(default_storage, 2_int64)
-    determinant_row_two(1) = num(default_storage, 3_int64)
-    determinant_row_two(2) = num(default_storage, 4_int64)
-    determinant_rows(1) = func("List", determinant_row_one)
-    determinant_rows(2) = func("List", determinant_row_two)
-    determinant_matrix = func("List", determinant_rows)
-    result = det(determinant_matrix)
-    call check("facade exposes exact matrix determinant", &
-        result%ok .and. result%value == num(default_storage, -2_int64), failures)
-    result = rank(determinant_matrix)
-    call check("facade exposes exact matrix rank", &
-        result%ok .and. result%value == num(default_storage, 2_int64), failures)
-    result = inv(determinant_matrix)
-    inverse_row = result%value%arg(1)
-    inverse_entry = inverse_row%arg(1)
+    a2 = reshape([num(1), num(3), num(2), num(4)], [2, 2])
+    call check("facade exposes exact matrix determinant", det(a2) == num(-2), failures)
+    call check("facade exposes exact matrix rank", rank(a2) == 2, failures)
+    inverse = inv(a2)
     call check("facade exposes exact matrix inverse", &
-        result%ok .and. inverse_entry == num(default_storage, -2_int64), failures)
-    result = matrix_transpose(determinant_matrix)
-    transpose_row = result%value%arg(1)
-    transpose_entry = transpose_row%arg(2)
-    call check("facade exposes exact matrix transpose", &
-        result%ok .and. transpose_entry == num(default_storage, 3_int64), failures)
-    nullspace_row_one(1) = num(default_storage, 1_int64)
-    nullspace_row_one(2) = num(default_storage, 2_int64)
-    nullspace_row_one(3) = num(default_storage, 3_int64)
-    nullspace_row_two(1) = num(default_storage, 2_int64)
-    nullspace_row_two(2) = num(default_storage, 4_int64)
-    nullspace_row_two(3) = num(default_storage, 4_int64)
-    nullspace_rows(1) = func("List", nullspace_row_one)
-    nullspace_rows(2) = func("List", nullspace_row_two)
-    nullspace_matrix = func("List", nullspace_rows)
-    result = nullspace(nullspace_matrix)
-    if (.not. result%ok) then
-        call check("facade exposes exact matrix nullspace", .false., failures)
-    else
-        nullspace_vector = result%value%arg(1)
-        nullspace_entry = nullspace_vector%arg(1)
-        call check("facade exposes exact matrix nullspace", &
-            result%value%nargs() == 1 .and. &
-            nullspace_entry == num(default_storage, -2_int64), failures)
-    end if
-    result = rref(nullspace_matrix)
-    if (.not. result%ok) then
-        call check("facade exposes exact matrix RREF", .false., failures)
-    else
-        reduced_matrix = result%value%arg(1)
-        reduced_row = reduced_matrix%arg(1)
-        pivot_columns = result%value%arg(2)
-        call check("facade exposes exact matrix RREF", &
-            reduced_row%arg(3) == num(default_storage, 0_int64) .and. &
-            pivot_columns%arg(1) == num(default_storage, 0_int64) .and. &
-            pivot_columns%arg(2) == num(default_storage, 2_int64), failures)
-    end if
-    result = matrix_multiply(determinant_matrix, determinant_matrix)
-    if (.not. result%ok) then
-        call check("facade exposes exact matrix multiplication", .false., failures)
-    else
-        product_row = result%value%arg(1)
-        product_entry = product_row%arg(1)
-        call check("facade exposes exact matrix multiplication", &
-            product_entry == num(default_storage, 7_int64), failures)
-    end if
-    result = matrix_add(determinant_matrix, determinant_matrix)
-    if (.not. result%ok) then
-        call check("facade exposes exact matrix addition", .false., failures)
-    else
-        sum_row = result%value%arg(1)
-        sum_entry = sum_row%arg(1)
-        call check("facade exposes exact matrix addition", &
-            sum_entry == num(default_storage, 2_int64), failures)
-    end if
-    result = matrix_subtract(determinant_matrix, determinant_matrix)
-    if (.not. result%ok) then
-        call check("facade exposes exact matrix subtraction", .false., failures)
-    else
-        sum_row = result%value%arg(1)
-        sum_entry = sum_row%arg(1)
-        call check("facade exposes exact matrix subtraction", &
-            sum_entry == num(default_storage, 0_int64), failures)
-    end if
-    result = matrix_negate(determinant_matrix)
-    if (.not. result%ok) then
-        call check("facade exposes exact matrix negation", .false., failures)
-    else
-        sum_row = result%value%arg(1)
-        sum_entry = sum_row%arg(1)
-        call check("facade exposes exact matrix negation", &
-            sum_entry == num(default_storage, -1_int64), failures)
-    end if
-    result = matrix_divide(determinant_matrix, num(default_storage, 2_int64))
-    if (.not. result%ok) then
-        call check("facade exposes exact matrix division", .false., failures)
-    else
-        sum_row = result%value%arg(1)
-        sum_entry = sum_row%arg(1)
-        call check("facade exposes exact matrix division", &
-            sum_entry == rat(default_storage, 1_int64, 2_int64), failures)
-    end if
+        inverse(1, 1) == num(-2) .and. inverse(1, 2) == num(1) .and. &
+        inverse(2, 1) == rat(3, 2) .and. inverse(2, 2) == rat(-1, 2), failures)
+    call check("the intrinsic transpose applies to expression matrices", &
+        all(transpose(a2) == reshape([num(1), num(2), num(3), num(4)], [2, 2])), &
+        failures)
+    a23 = reshape([num(1), num(2), num(2), num(4), num(3), num(4)], [2, 3])
+    basis = nullspace(a23)
+    call check("facade exposes exact matrix nullspace", &
+        size(basis, 1) == 3 .and. size(basis, 2) == 1 .and. &
+        basis(1, 1) == num(-2) .and. basis(2, 1) == num(1) .and. &
+        basis(3, 1) == num(0), failures)
+    reduced = rref(a23, pivots)
+    call check("facade exposes exact matrix RREF", &
+        reduced(1, 3) == num(0) .and. all(pivots == [1, 3]), failures)
+    squared = matmul(a2, a2)
+    call check("facade exposes exact matrix multiplication", &
+        squared(1, 1) == num(7) .and. squared(2, 2) == num(22), failures)
+    call check("matrix sums and scalar multiples are elementwise", &
+        all(a2 + a2 == 2*a2) .and. (a2(1, 1)/2) == rat(1, 2), failures)
     value = series(exp(mu), mu, num(default_storage, 0_int64), 3, ok=good)
     series_value = value
     series_expected = 1 + mu + mu**2/2 + mu**3/6
