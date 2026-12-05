@@ -153,7 +153,7 @@ contains
         ! Precedence: a sum inside a product needs parentheses, a product inside
         ! a sum does not.
         call eq_check("sum in product", print_text((x + y)*x), "x*(x + y)")
-        call eq_check("product in sum", print_text(x*y + x), "x + x*y")
+        call eq_check("product in sum", print_text(x*y + x), "x*y + x")
 
         ! Unary minus, not "-1*x".
         call eq_check("negation", print_text(-x), "-x")
@@ -168,10 +168,15 @@ contains
             "-3*x*y/4")
         call eq_check("reciprocal is a quotient", print_text(1/(2*(x - 1))), &
             "1/(2*(x - 1))")
+        call eq_check("terms by descending degree", print_text(x + 3*x**2 + x**3 + 1), &
+            "x**3 + 3*x**2 + x + 1")
+        call eq_check("powers of symbols before functions", print_text(cos(x)*x**4), &
+            "x**4*cos(x)")
+        call eq_check("shortest decimal", print_text(x*0.1d0), "0.1*x")
         call eq_check("large rational coefficient sign", &
             print_text(x*exact(a, &
             "-18446744073709551617/18446744073709551616")), &
-            "-(x*(18446744073709551617/18446744073709551616))")
+            "-((18446744073709551617/18446744073709551616)*x)")
 
         ! A compound base keeps its parentheses under a power.
         call eq_check("compound base", print_text((x + y)**2), "(x + y)**2")
@@ -236,7 +241,7 @@ contains
         call eq_text("construction histories print identically", left_text, &
             right_text)
         call eq_text("semantic ordering has a documented exact form", &
-            left_text, "x + y + pi + sin(x) + x**2 + x*y + "//&
+            left_text, "x**2 + x*y + x + y + pi + sin(x) + "//&
             "340282366920938463500268095579187314689/18446744073709551616")
     end subroutine test_construction_history_independence
 
@@ -545,8 +550,7 @@ contains
             ieee_is_negative(negative_zero%real_value()))
 
         text = print_text(negative_zero)
-        call eq_text("native negative zero spelling", text, &
-            "-0.0000000000000000E+000")
+        call eq_text("native negative zero spelling", text, "-0.0")
         parsed = parse_expr_in(a, text, dialect(DIA_NATIVE), good, message)
         call ok("native negative zero parses", good)
         if (good) then
