@@ -150,19 +150,28 @@ contains
         character(:), allocatable :: normalized
         integer :: k
 
+        if (index(text, "(/") == 0 .and. index(text, "/)") == 0) then
+            normalized = text
+            return
+        end if
         normalized = ""
         k = 1
         do while (k <= len(text))
-            if (k < len(text) .and. text(k:k + 1) == "(/") then
-                normalized = normalized//"["
-                k = k + 2
-            else if (k < len(text) .and. text(k:k + 1) == "/)") then
-                normalized = normalized//"]"
-                k = k + 2
-            else
-                normalized = normalized//text(k:k)
-                k = k + 1
+            ! Fortran's .and. does not short-circuit, so the pair is read only
+            ! when it lies inside the text.
+            if (k < len(text)) then
+                if (text(k:k + 1) == "(/") then
+                    normalized = normalized//"["
+                    k = k + 2
+                    cycle
+                else if (text(k:k + 1) == "/)") then
+                    normalized = normalized//"]"
+                    k = k + 2
+                    cycle
+                end if
             end if
+            normalized = normalized//text(k:k)
+            k = k + 1
         end do
     end function normalize_fortran_arrays
 
@@ -1710,7 +1719,8 @@ contains
                 p%src(index:index) /= char(13)) exit
             index = index + 1
         end do
-        yes = index <= n .and. p%src(index:index) == ")"
+        yes = .false.
+        if (index <= n) yes = p%src(index:index) == ")"
     end function empty_parentheses
 
     !> Trailing `[[...]]` and `[...]` groups after a primary.

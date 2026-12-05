@@ -20,7 +20,7 @@ module fortsym_kernel
     use fortsym_expr, only: expr_t, operator(**)
     use fortsym_diff, only: tidy_numbers
     use fortsym_chain, only: fold_numbers
-    use fortsym_rewrite_check, only: check_rewrite
+    use fortsym_rewrite_check, only: check_rewrite, check_statements
     use fortsym_eval, only: binding_t, eval_expr
     use fortsym_exact, only: exact_to_real
     use fortsym_dialect, only: dialect_t, dialect, DIA_FORTRAN, fn_spelling, &
@@ -1894,6 +1894,19 @@ contains
             end do
         end if
 
+        if (statements_checkable(mapped_spec)) then
+            call check_printed(roots, mapped_roots, mapped_spec, res, original_names, &
+                emitted_names, changed_names, valid, diagnostic)
+            if (.not. valid) then
+                if (.not. present(ok)) error stop "emit_kernel refused " // &
+                    chars(spec%name) // ": " // diagnostic
+                ok = .false.
+                if (present(message)) message = diagnostic
+                s = str("")
+                return
+            end if
+        end if
+
         call append_banner(b, mapped_spec, original_names, emitted_names, changed_names)
 
         if (mapped_spec%mode == KERNEL_SNIPPET) then
@@ -2325,6 +2338,40 @@ contains
         if (.not. allocated(spec%outputs)) return
         if (k <= size(spec%outputs)) label = trim(chars(spec%outputs(k)))
     end function output_label
+
+    !> Kernels whose printed statements read back as scalar real64
+    !> assignments, each output computed from the arguments alone.
+    logical function statements_checkable(spec)
+        type(kernel_spec_t), intent(in) :: spec
+
+        statements_checkable = spec%check_rewrites .and. &
+            spec%precision == PRECISION_REAL64 .and. &
+            len(chars(spec%scalar_type)) == 0 .and. .not. has_locals(spec) .and. &
+            .not. spec%ordered_output_dependencies .and. .not. spec%array_temporaries
+    end function statements_checkable
+
+    !> Read the printed statements back and compare each output with its
+    !> expression before the rewrites.
+    subroutine check_printed(roots, mapped_roots, spec, res, original_names, &
+            emitted_names, changed_names, ok, message)
+        type(expr_t), intent(in) :: roots(:), mapped_roots(:)
+        type(kernel_spec_t), intent(in) :: spec
+        type(cse_result_t), intent(in) :: res
+        type(str_t), intent(in) :: original_names(:), emitted_names(:)
+        logical, intent(in) :: changed_names(:)
+        logical, intent(out) :: ok
+        character(:), allocatable, intent(out) :: message
+        type(str_t), allocatable :: targets(:)
+
+        if (allocated(spec%output_references)) then
+            targets = spec%output_references
+        else
+            targets = spec%outputs
+        end if
+        call check_statements(roots, targets, chars(emit_statements(mapped_roots, &
+            spec, res, prechecked=.true.)), pack(emitted_names, changed_names), &
+            pack(original_names, changed_names), ok, message)
+    end subroutine check_printed
 
     subroutine prepare_fortran_kernel(roots, spec, mapped_arena, mapped_roots, &
             mapped_spec, original_names, emitted_names, changed_names, ok, message)
