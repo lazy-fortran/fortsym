@@ -13,7 +13,7 @@ module fortsym_kernel
     ! variable into a fresh zero. Every temporary here is declared.
     use, intrinsic :: iso_fortran_env, only: int64, real32, real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use fortsym_string, only: str_t, strbuf_t, str, chars, compare_str, &
+    use fortsym_string, only: str_t, strbuf_t, str, chars, compare_str, itoa, words, &
         operator(==)
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_ADD, NK_MUL, NK_POW, &
         NK_FUNC, NK_SYM, NK_REAL, NK_BIG_INT, NK_BIG_RAT, NK_BIG_REAL, NK_CONST
@@ -53,7 +53,7 @@ module fortsym_kernel
     public :: kernel_spec_t, cse_result_t, operation_count_t
     public :: operation_cost_record_t
     public :: cse_analyse, count_operations, operation_cost
-    public :: emit_cost_record, emit_kernel, emit_statements, emit_kernel_batch
+    public :: emit_cost_record, emit_kernel, emit_statements, emit_kernel_batch, kernel
     public :: batch_layout_t
     public :: KERNEL_SUBROUTINE, KERNEL_SNIPPET
     public :: TARGET_DEFAULT, TARGET_FORTRAN_CPU
@@ -1957,6 +1957,43 @@ contains
 
         s = b%to_str()
     end function emit_kernel
+
+    !> Fortran source of subroutine `name` that computes `values` from the
+    !> symbols `args` into the outputs named in `outputs`, separated by blanks.
+    !> `exact` keeps the expressions as written instead of the fastest form.
+    !> The header names `generator`, by default the running program. A kernel
+    !> that cannot be emitted stops with the reason.
+    function kernel(name, values, args, outputs, exact, generator) result(source)
+        character(*), intent(in) :: name, outputs
+        type(expr_t), intent(in) :: values(:), args(:)
+        logical, intent(in), optional :: exact
+        character(*), intent(in), optional :: generator
+        character(:), allocatable :: source
+        type(kernel_spec_t) :: spec
+        character(4096) :: program_path
+        integer :: k, slash
+
+        spec%name = str(name)
+        allocate (spec%args(size(args)))
+        do k = 1, size(args)
+            if (args(k)%kind() /= NK_SYM) error stop "kernel " // name // &
+                ": argument " // itoa(k) // " is not a symbol"
+            spec%args(k) = args(k)%name()
+        end do
+        spec%outputs = words(outputs)
+        if (size(spec%outputs) /= size(values)) error stop "kernel " // name // &
+            ": " // itoa(size(values)) // " values but " // &
+            itoa(size(spec%outputs)) // " output names"
+        if (present(exact)) spec%exact = exact
+        if (present(generator)) then
+            spec%generator = str(generator)
+        else
+            call get_command_argument(0, program_path)
+            slash = index(program_path, "/", back=.true.)
+            spec%generator = str(trim(program_path(slash + 1:)))
+        end if
+        source = chars(emit_kernel(values, spec))
+    end function kernel
 
     !> Batch form of `emit_kernel` over FortGen's batch layout:
     !> `name_batch(batch_n, groups..., uniforms...)` passes the group columns

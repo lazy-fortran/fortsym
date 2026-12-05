@@ -29,7 +29,7 @@ program forms_native
     potential(2) = func("A2", args)
     potential(3) = num(arena, 0)
     potential_form = form_one(chart, potential)
-    magnetic_form = d(chart, potential_form)
+    magnetic_form = exterior_diff(chart, potential_form)
     b_vector = b_con(chart, potential)
     volume = star(chart, form(num(arena, 1)))
     flux_form = interior(chart, b_vector, volume)
@@ -42,7 +42,7 @@ program forms_native
             error stop "i_B(volume) /= dA"
         end if
     end do
-    checked = zero_test(form_component(d(chart, flux_form), 7))
+    checked = zero_test(form_component(exterior_diff(chart, flux_form), 7))
     if (.not. checked%ok .or. checked%verdict /= VERDICT_TRUE) then
         error stop "magnetic flux form is not closed"
     end if

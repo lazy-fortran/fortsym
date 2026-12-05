@@ -89,7 +89,7 @@ program example_magnetic_flux_coordinates
 
     potential_form = magnetic_chart_potential_form(magnetic_owner)
     flux_form = magnetic_chart_flux_form(magnetic_owner)
-    closed_form = d(flux_chart, flux_form)
+    closed_form = exterior_diff(flux_chart, flux_form)
     do mask = 0, 2**DIM - 1
         if (mask == 3 .or. mask == 5 .or. mask == 6 .or. mask == 7) then
             call assert_zero(form_component(closed_form, mask), &

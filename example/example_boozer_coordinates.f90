@@ -73,7 +73,7 @@ program example_boozer_coordinates
     ! metric-owned volume remains the branch-safe sqrt(abs(det(g))) result.
     volume_value = form_three(boozer_chart, h**2)
     flux_form = interior(boozer_chart, b_contravariant_values, volume_value)
-    closed_form = d(boozer_chart, flux_form)
+    closed_form = exterior_diff(boozer_chart, flux_form)
     volume_density = metric_sqrtg(metric_owner)
     grad_psi = metric_grad(metric_owner, psi)
     b_dot_grad_psi = b_contravariant_values(1)*grad_psi(1) + &

@@ -47,6 +47,11 @@ program test_fortsym_simple_codegen
     call check("kernel contains the derivative output", &
         index(source, "dvalue_dx") > 0, failures)
 
+    call check("kernel() emits the source of the equivalent spec", &
+        kernel("simple_codegen_kernel", roots, args=[x, y], &
+        outputs="value dvalue_dx", generator="test_fortsym_simple_codegen") == source, &
+        failures)
+
     if (failures /= 0) error stop failures
     write (*, '(a)') "PASS fortsym simple code-generation facade"
 

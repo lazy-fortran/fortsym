@@ -43,7 +43,8 @@ module fortsym
         complex_im_part => im_part, complex_conjugate => conjugate, &
         complex_arg_of => arg_of, complex_abs_of => abs_of, &
         complex_expand_expr => complex_expand
-    use fortsym_kernel, only: kernel_spec_t, emit_kernel, KERNEL_SUBROUTINE
+    use fortsym_kernel, only: kernel_spec_t, emit_kernel, kernel, KERNEL_SUBROUTINE
+    use fortsym_print, only: print_expr
     use fortsym_backend, only: BACKEND_PROTOCOL_VERSION, EXPRESSION_SCHEMA, &
         BACKEND_PROVED, BACKEND_DISPROVED, BACKEND_UNKNOWN, &
         backend_evidence_t, backend_result_t, backend_status_name, &
@@ -81,7 +82,7 @@ module fortsym
         inverse_jacobian, transform_tensor, transform_form, pullback
     use fortsym_form, only: form_t, form, form_scalar, form_one, form_two, &
         form_three, form_zero, form_component, form_degree, form_valid, add_forms, &
-        subtract_forms, negate_form, wedge, d, &
+        subtract_forms, negate_form, wedge, &
         exterior_diff, star, hodge_star, interior, interior_product, &
         form_lie_derivative => lie_derivative, flat, sharp, scale_form, volume_form, &
         codifferential, codiff, laplace_de_rham, form_chart_bound, form_same_chart, &
@@ -276,7 +277,8 @@ module fortsym
         nullspace, rref, matrix_multiply, matrix_add, matrix_subtract, &
         matrix_negate, matrix_divide, operation_count, free_symbols
     public :: re_part, im_part, conjugate, arg_of, abs_of, complex_expand
-    public :: kernel_spec_t, emit_kernel, KERNEL_SUBROUTINE
+    public :: kernel_spec_t, emit_kernel, kernel, KERNEL_SUBROUTINE
+    public :: write(formatted)
     public :: engine_result_t, zero_test, VERDICT_UNKNOWN, VERDICT_TRUE, &
         VERDICT_FALSE, verdict_name
     public :: numeric_value, numeric_text, numeric_precision_text, &
@@ -384,7 +386,7 @@ module fortsym
         form_t, form, form_scalar, form_one, form_two, &
         form_three, form_component, form_degree, form_valid, form_chart_bound, &
         form_same_chart, form_chart_compatible, form_metric_compatible, add_forms, &
-        subtract_forms, negate_form, wedge, d, &
+        subtract_forms, negate_form, wedge, &
         exterior_diff, star, hodge_star, interior, interior_product, lie, &
         lie_derivative, flat, sharp, scale_form, volume_form, codifferential, codiff, &
         laplace_de_rham, form_from_tensor, &
@@ -439,6 +441,11 @@ module fortsym
     interface assignment(=)
         module procedure assign_character
     end interface assignment(=)
+
+    !> `print *, f` and `write (unit, *) f` print the expression.
+    interface write(formatted)
+        module procedure write_expr
+    end interface write(formatted)
 
 contains
 
@@ -1288,6 +1295,17 @@ contains
 
     !> Assigning text creates one symbol in the default arena. Text is never
     !> parsed as an expression.
+    subroutine write_expr(e, unit, iotype, v_list, iostat, iomsg)
+        class(expr_t), intent(in) :: e
+        integer, intent(in) :: unit
+        character(*), intent(in) :: iotype
+        integer, intent(in) :: v_list(:)
+        integer, intent(out) :: iostat
+        character(*), intent(inout) :: iomsg
+
+        write (unit, '(a)', iostat=iostat, iomsg=iomsg) chars(print_expr(e))
+    end subroutine write_expr
+
     subroutine assign_character(lhs, rhs)
         type(expr_t), intent(out) :: lhs
         character(*), intent(in)   :: rhs
