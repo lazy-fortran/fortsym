@@ -57,6 +57,7 @@ target_sources(fortsym PRIVATE
     algebra/fortsym_defint.f90
     algebra/fortsym_eigen.f90
     algebra/fortsym_trigsimp.f90
+    algebra/fortsym_logsimp.f90
     algebra/fortsym_gosper.f90
     algebra/fortsym_polysystem.f90
     algebra/fortsym_rsolve.f90
