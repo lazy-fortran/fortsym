@@ -13,7 +13,7 @@ title: Calculus
 | Function | Result |
 | --- | --- |
 | `diff(f, x)`, `diff(f, x, n)` | the derivative and the `n`-th derivative |
-| `integrate(f, x)` | an antiderivative, verified by differentiation |
+| `integrate(f, x)` | an antiderivative, verified by differentiation; products of polynomials, exponentials, sines and cosines, and polynomials times a logarithm, by parts |
 | `integrate(f, x, a, b)` | the definite integral, bounds may be `oo_expr()` or `-oo_expr()` |
 | `limit(f, x, a)`, `limit(f, x, a, dir="+")` | the two-sided or one-sided limit, including poles, `0*oo`, `0/0`, `oo/oo`, `oo - oo` and powers such as `(1 + 1/x)**x` |
 | `series(f, x, a, n)` | the Taylor polynomial of degree `n` about `a` |
