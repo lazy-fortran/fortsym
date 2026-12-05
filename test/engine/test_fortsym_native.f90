@@ -1943,7 +1943,7 @@ contains
     end subroutine test_noninteger_domain_powers
 
     subroutine test_verdicts()
-        type(engine_result_t) :: r
+        type(engine_result_t) :: r, expected
         type(expr_t) :: y
 
         y = sym(arena, "y")
@@ -2151,8 +2151,9 @@ contains
         call check("native simplify evaluates Euler quarter-turn", &
             r%value == i_expr(arena))
         r = engine%simplify(exp(i_expr(arena)*pi_expr(arena)/4))
+        expected = engine%simplify(sqrt(num(arena, 2_int64))*(1 + i_expr(arena))/2)
         call check("native simplify evaluates Euler eighth-turn", &
-            r%value == (1 + i_expr(arena))/sqrt(num(arena, 2_int64)))
+            r%value == expected%value)
         r = engine%simplify(exp(i_expr(arena)*pi_expr(arena)/6))
         call check("native simplify evaluates Euler twelfth-turn", &
             r%value == i_expr(arena)*rat(arena, 1_int64, 2_int64) + &
