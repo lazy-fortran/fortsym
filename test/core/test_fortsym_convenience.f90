@@ -125,6 +125,14 @@ program test_fortsym_convenience
     simplified = value
     call check("facade exposes native simplification", &
         good .and. simplified == mu, failures)
+    value = simplify(2*sin(mu)**2 + cos(mu)**2, ok=good)
+    call check("simplify writes a sin/cos square sum in the smaller form", &
+        good .and. value == sin(mu)**2 + 1, failures)
+    value = simplify(1 - cos(mu)**2, ok=good)
+    call check("simplify turns 1 - cos**2 into sin**2", &
+        good .and. value == sin(mu)**2, failures)
+    value = simplify(tan(mu)*cos(mu), ok=good)
+    call check("simplify cancels cos against tan", good .and. value == sin(mu), failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &
