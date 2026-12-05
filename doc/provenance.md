@@ -96,6 +96,14 @@ irreducible factors. FLINT implements Zassenhaus/van Hoeij for one variable and
 Wang's multivariate Hensel lifting (see the methods table). No FLINT source is
 copied. The oracles are the factorisations SymPy 1.14's factor() returns.
 
+`src/algebra/fortsym_eigen.f90` is an original implementation of textbook
+exact linear algebra: Gauss-Jordan elimination whose pivots are proved nonzero,
+the characteristic polynomial by Faddeev-LeVerrier, eigenvectors as null spaces,
+Jordan chains from the null spaces of powers of A - rI, and the Doolittle LU,
+Gram-Schmidt QR and Cholesky decompositions (Golub & Van Loan, *Matrix
+Computations*, 4th ed., §§ 3.2, 4.2, 5.2, 7.6). No external implementation or
+tests were adapted. The oracles are SymPy 1.14's results for the same matrices.
+
 The Gaussian-rational Wolfram serialization is an original composition of the
 existing FLINT component bridge and exact rational arithmetic: a linear minimal
 polynomial `c0 + c1*x` proves `x = -c0/c1`. No approximate root or foreign root

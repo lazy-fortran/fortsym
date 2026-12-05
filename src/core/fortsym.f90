@@ -50,6 +50,9 @@ module fortsym
         FROM_BELOW, TWO_SIDED, FROM_ABOVE
     use fortsym_sums, only: sum_closed_form, product_closed_form
     use fortsym_limit_rules, only: limit_by_rules
+    use fortsym_eigen, only: matrix_nullspace, matrix_charpoly, matrix_eigenvalues, &
+        matrix_eigenvectors, matrix_diagonalize, matrix_jordan, matrix_lu, matrix_qr, &
+        matrix_cholesky
     use fortsym_gruntz, only: generalized_series
     use fortsym_infinite_sums, only: infinite_sum
     use fortsym_dsolve, only: dsolve_equation
@@ -285,6 +288,7 @@ module fortsym
         expand, factor, cancel, apart, together, collect, &
         series, series_coeff, solve, linsolve, det, minor, rank, inv, &
         nullspace, rref, matmul, evalf, latex, operation_count, free_symbols, &
+        charpoly, eigenvals, eigenvects, diagonalize, jordan_form, lu, qr, cholesky, &
         dsolve, factorial
     public :: re_part, im_part, conjugate, arg_of, abs_of, complex_expand
     public :: kernel_spec_t, emit_kernel, kernel, KERNEL_SUBROUTINE
@@ -1712,6 +1716,135 @@ contains
         value = value_of("det", det_result(as_list(matrix)), ok, message)
     end function det
 
+    !> det(x*I - matrix), the characteristic polynomial in `x`.
+    function charpoly(matrix, x) result(value)
+        type(expr_t), intent(in) :: matrix(:, :), x
+        type(expr_t) :: value
+        type(native_engine_t) :: engine
+        engine = make_native_engine(x%a)
+        value = matrix_charpoly(engine, matrix, x)
+    end function charpoly
+
+    !> The distinct eigenvalues of `matrix`, with their algebraic
+    !> multiplicities in `multiplicities` when it is present.
+    function eigenvals(matrix, multiplicities, ok, message) result(values)
+        type(expr_t), intent(in) :: matrix(:, :)
+        integer, allocatable, intent(out), optional :: multiplicities(:)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t), allocatable :: values(:)
+        integer, allocatable :: counts(:)
+        type(native_engine_t) :: engine
+        logical :: good
+        character(:), allocatable :: why
+
+        engine = make_native_engine(matrix(1, 1)%a)
+        call matrix_eigenvalues(engine, matrix, sym(matrix(1, 1)%a, "lambda_eigen"), &
+            values, counts, good, why)
+        call settle("eigenvals", good, why, ok, message)
+        if (present(multiplicities)) multiplicities = counts
+    end function eigenvals
+
+    !> The eigenvectors of `matrix` as columns; `values(k)` is the eigenvalue
+    !> of column k.
+    function eigenvects(matrix, values, ok, message) result(vectors)
+        type(expr_t), intent(in) :: matrix(:, :)
+        type(expr_t), allocatable, intent(out), optional :: values(:)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t), allocatable :: vectors(:, :), found(:)
+        type(native_engine_t) :: engine
+        logical :: good
+        character(:), allocatable :: why
+
+        engine = make_native_engine(matrix(1, 1)%a)
+        call matrix_eigenvectors(engine, matrix, sym(matrix(1, 1)%a, "lambda_eigen"), &
+            vectors, found, good, why)
+        call settle("eigenvects", good, why, ok, message)
+        if (present(values)) values = found
+    end function eigenvects
+
+    !> matrix = p*d*p**(-1) with d diagonal.
+    subroutine diagonalize(matrix, p, d, ok, message)
+        type(expr_t), intent(in) :: matrix(:, :)
+        type(expr_t), allocatable, intent(out) :: p(:, :), d(:, :)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(native_engine_t) :: engine
+        logical :: good
+        character(:), allocatable :: why
+
+        engine = make_native_engine(matrix(1, 1)%a)
+        call matrix_diagonalize(engine, matrix, sym(matrix(1, 1)%a, "lambda_eigen"), &
+            p, d, good, why)
+        call settle("diagonalize", good, why, ok, message)
+    end subroutine diagonalize
+
+    !> matrix = p*j*p**(-1) with j in Jordan form.
+    subroutine jordan_form(matrix, p, j, ok, message)
+        type(expr_t), intent(in) :: matrix(:, :)
+        type(expr_t), allocatable, intent(out) :: p(:, :), j(:, :)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(native_engine_t) :: engine
+        logical :: good
+        character(:), allocatable :: why
+
+        engine = make_native_engine(matrix(1, 1)%a)
+        call matrix_jordan(engine, matrix, sym(matrix(1, 1)%a, "lambda_eigen"), p, j, &
+            good, why)
+        call settle("jordan_form", good, why, ok, message)
+    end subroutine jordan_form
+
+    !> P*matrix = l*u with l unit lower triangular; row i of P*matrix is row
+    !> permutation(i) of matrix.
+    subroutine lu(matrix, l, u, permutation, ok, message)
+        type(expr_t), intent(in) :: matrix(:, :)
+        type(expr_t), allocatable, intent(out) :: l(:, :), u(:, :)
+        integer, allocatable, intent(out), optional :: permutation(:)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        integer, allocatable :: perm(:)
+        type(native_engine_t) :: engine
+        logical :: good
+        character(:), allocatable :: why
+
+        engine = make_native_engine(matrix(1, 1)%a)
+        call matrix_lu(engine, matrix, l, u, perm, good, why)
+        call settle("lu", good, why, ok, message)
+        if (present(permutation)) permutation = perm
+    end subroutine lu
+
+    !> matrix = q*r with orthonormal columns in q and r upper triangular.
+    subroutine qr(matrix, q, r, ok, message)
+        type(expr_t), intent(in) :: matrix(:, :)
+        type(expr_t), allocatable, intent(out) :: q(:, :), r(:, :)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(native_engine_t) :: engine
+        logical :: good
+        character(:), allocatable :: why
+
+        engine = make_native_engine(matrix(1, 1)%a)
+        call matrix_qr(engine, matrix, q, r, good, why)
+        call settle("qr", good, why, ok, message)
+    end subroutine qr
+
+    !> The lower triangular l with matrix = l*transpose(l).
+    function cholesky(matrix, ok, message) result(l)
+        type(expr_t), intent(in) :: matrix(:, :)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t), allocatable :: l(:, :)
+        type(native_engine_t) :: engine
+        logical :: good
+        character(:), allocatable :: why
+
+        engine = make_native_engine(matrix(1, 1)%a)
+        call matrix_cholesky(engine, matrix, l, good, why)
+        call settle("cholesky", good, why, ok, message)
+    end function cholesky
+
     !> The minor of `matrix` without row `row` and column `column`.
     function minor(matrix, row, column, ok, message) result(value)
         type(expr_t), intent(in) :: matrix(:, :)
@@ -1751,21 +1884,19 @@ contains
         logical, intent(out), optional :: ok
         character(:), allocatable, intent(out), optional :: message
         type(expr_t), allocatable :: basis(:, :)
-        type(expr_t) :: vectors, vector
-        integer :: i, j
+        type(native_engine_t) :: engine
+        logical :: good
+        character(:), allocatable :: why
 
-        vectors = value_of("nullspace", nullspace_result(as_list(matrix)), ok, message)
-        if (.not. is_valid(vectors)) then
+        ! Pivots must be proved nonzero: with sqrt(2) in the entries the
+        ! rational elimination took a vanishing pivot for a nonzero one.
+        engine = make_native_engine(matrix(1, 1)%a)
+        call matrix_nullspace(engine, matrix, basis, good, why)
+        call settle("nullspace", good, why, ok, message)
+        if (.not. good) then
+            if (allocated(basis)) deallocate (basis)
             allocate (basis(size(matrix, 2), 0))
-            return
         end if
-        allocate (basis(size(matrix, 2), vectors%nargs()))
-        do j = 1, vectors%nargs()
-            vector = vectors%arg(j)
-            do i = 1, size(matrix, 2)
-                basis(i, j) = vector%arg(i)
-            end do
-        end do
     end function nullspace
 
     !> The reduced row echelon form. `pivots` receives the pivot columns.
