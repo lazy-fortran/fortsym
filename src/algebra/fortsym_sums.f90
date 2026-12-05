@@ -939,7 +939,7 @@ contains
         logical,               intent(out)   :: ok
         type(expr_t) :: s
         integer(int64), allocatable :: bn(:), bd(:)
-        integer(int64) :: cn, cd, bin
+        integer(int64) :: cn, cd, tn, td, bin
         integer :: j
         logical :: started
 
@@ -952,9 +952,9 @@ contains
             if (bn(j) == 0_int64) cycle
             bin = binomial(p + 1, j, ok)
             if (.not. ok) return
-            call rat_mul(bin, 1_int64, bn(j), bd(j), cn, cd, ok)
+            call rat_mul(bin, 1_int64, bn(j), bd(j), tn, td, ok)
             if (.not. ok) return
-            call rat_mul(cn, cd, 1_int64, int(p + 1, int64), cn, cd, ok)
+            call rat_mul(tn, td, 1_int64, int(p + 1, int64), cn, cd, ok)
             if (.not. ok) return
             if (started) then
                 s = s + rat(a, cn, cd)*m**(p + 1 - j)
@@ -975,7 +975,7 @@ contains
         integer,                     intent(in)  :: p
         integer(int64), allocatable, intent(out) :: bn(:), bd(:)
         logical,                     intent(out) :: ok
-        integer(int64) :: accn, accd, tn, td, bin
+        integer(int64) :: accn, accd, tn, td, sn, sd, bin
         integer :: m, j
 
         allocate (bn(0:p), bd(0:p))
@@ -992,8 +992,10 @@ contains
                 if (.not. ok) return
                 call rat_mul(bin, 1_int64, bn(j), bd(j), tn, td, ok)
                 if (.not. ok) return
-                call rat_add(accn, accd, tn, td, accn, accd, ok)
+                call rat_add(accn, accd, tn, td, sn, sd, ok)
                 if (.not. ok) return
+                accn = sn
+                accd = sd
             end do
             call rat_mul(accn, accd, -1_int64, int(m + 1, int64), &
                          bn(m), bd(m), ok)

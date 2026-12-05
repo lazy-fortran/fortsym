@@ -63,6 +63,8 @@ fortsym_add_test(test_fortsym_limits algebra/test_fortsym_limits.f90)
 fortsym_add_test(test_fortsym_matrix algebra/test_fortsym_matrix.f90)
 fortsym_add_test(test_fortsym_poly algebra/test_fortsym_poly.f90)
 fortsym_add_test(test_fortsym_polysolve algebra/test_fortsym_polysolve.f90)
+fortsym_add_test(test_fortsym_sums algebra/test_fortsym_sums.f90)
+fortsym_add_test(test_fortsym_trigrewrite algebra/test_fortsym_trigrewrite.f90)
 
 # --- surface syntax ---
 fortsym_add_test(test_fortsym_roundtrip io/test_fortsym_roundtrip.f90)
@@ -87,6 +89,10 @@ add_test(NAME test_typed_intrinsic_compiled COMMAND test_typed_intrinsic_compile
 fortsym_add_test(test_fortsym_latex io/test_fortsym_latex.f90)
 fortsym_add_test(test_fortsym_wolfram io/test_fortsym_wolfram.f90)
 fortsym_add_test(test_fortsym_wl_statements io/test_fortsym_wl_statements.f90)
+fortsym_add_test(test_fortsym_wl_filenamejoin io/test_fortsym_wl_filenamejoin.f90)
+fortsym_add_test(test_fortsym_wl_position_union io/test_fortsym_wl_position_union.f90)
+fortsym_add_test(test_fortsym_wl_radial_derivative io/test_fortsym_wl_radial_derivative.f90)
+fortsym_add_test(test_fortsym_wl_solvenum io/test_fortsym_wl_solvenum.f90)
 fortsym_add_test(test_fortsym_plotfamily io/test_fortsym_plotfamily.f90)
 
 # Shared scalar emitter: compile actual CUDA spelling as ordinary host C++.
@@ -189,6 +195,7 @@ if(TEST test_fortsym_ordered_outputs)
     set_property(TEST test_fortsym_ordered_outputs APPEND PROPERTY ENVIRONMENT
         "FORTSYM_TEST_COMPILER=${CMAKE_Fortran_COMPILER}")
 endif()
+fortsym_add_test(test_fortsym_stability codegen/test_fortsym_stability.f90)
 fortsym_add_test(test_fortsym_wl_f90 codegen/test_fortsym_wl_f90.f90)
 fortsym_add_test(test_fortsym_wl_f90_null codegen/test_fortsym_wl_f90_null.f90)
 fortsym_add_test(test_fortsym_generator_api codegen/test_fortsym_generator_api.f90)
