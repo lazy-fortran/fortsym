@@ -158,7 +158,16 @@ contains
         ! Unary minus, not "-1*x".
         call eq_check("negation", print_text(-x), "-x")
         call eq_check("multiple numeric signs", &
-            print_text((-2)*(-1)*x), "x*2")
+            print_text((-2)*(-1)*x), "2*x")
+
+        ! For reading the number goes first, and a rational coefficient divides.
+        call eq_check("coefficient first", print_text(x*y*6), "6*x*y")
+        call eq_check("rational coefficient divides", print_text(3*x/2), "3*x/2")
+        call eq_check("unit fraction divides", print_text(x**2/2), "x**2/2")
+        call eq_check("negative rational coefficient", print_text(-3*x*y/4), &
+            "-3*x*y/4")
+        call eq_check("reciprocal is a quotient", print_text(1/(2*(x - 1))), &
+            "1/(2*(x - 1))")
         call eq_check("large rational coefficient sign", &
             print_text(x*exact(a, &
             "-18446744073709551617/18446744073709551616")), &

@@ -640,7 +640,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "i*pi*1/2");
+    expect_text(branch_simplified, "i*pi/2");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
@@ -678,7 +678,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "i*2");
+    expect_text(branch_simplified, "2*i");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
@@ -690,7 +690,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "i*pi*1/2");
+    expect_text(branch_simplified, "i*pi/2");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
@@ -705,7 +705,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "-i*pi*1/2");
+    expect_text(branch_simplified, "-i*pi/2");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
@@ -717,7 +717,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "i*pi*1/2");
+    expect_text(branch_simplified, "i*pi/2");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
@@ -729,7 +729,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "-i*pi*1/2");
+    expect_text(branch_simplified, "-i*pi/2");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
@@ -765,7 +765,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "i*pi*1/4");
+    expect_text(branch_simplified, "i*pi/4");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
@@ -777,7 +777,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "-i*pi*1/4");
+    expect_text(branch_simplified, "-i*pi/4");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
@@ -816,7 +816,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "log(sqrt(2) + 1) + i*pi*1/2");
+    expect_text(branch_simplified, "log(sqrt(2) + 1) + i*pi/2");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
@@ -828,7 +828,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "log(sqrt(2) + 1) - i*pi*1/2");
+    expect_text(branch_simplified, "log(sqrt(2) + 1) - i*pi/2");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
@@ -864,7 +864,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "-i*log(sqrt(2) + 1) + pi*1/2");
+    expect_text(branch_simplified, "-i*log(sqrt(2) + 1) + pi/2");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
@@ -876,7 +876,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "i*log(sqrt(2) + 1) + pi*1/2");
+    expect_text(branch_simplified, "i*log(sqrt(2) + 1) + pi/2");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
@@ -890,7 +890,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "pi*1/6");
+    expect_text(branch_simplified, "pi/6");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
@@ -902,7 +902,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "pi*1/3");
+    expect_text(branch_simplified, "pi/3");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
@@ -920,7 +920,7 @@ int main(void)
     status = fortsym_simplify(arena, branch, &branch_simplified, message,
                               sizeof message);
     assert(status == FORTSYM_OK);
-    expect_text(branch_simplified, "pi*1/3");
+    expect_text(branch_simplified, "pi/3");
     fortsym_expr_free(branch_simplified);
     fortsym_expr_free(branch);
     branch_simplified = NULL;
