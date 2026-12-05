@@ -56,8 +56,9 @@ add_executable(example_certificate_advection_diffusion
 target_link_libraries(example_certificate_advection_diffusion PRIVATE fortsym)
 
 # Programs whose source and output the documentation pages show.
-foreach(_doc IN ITEMS doc_quickstart doc_derivatives doc_zero_test doc_codegen
-        doc_codegen_coulomb doc_plot)
+foreach(_doc IN ITEMS doc_quickstart doc_gotchas doc_basics doc_simplify
+        doc_calculus doc_solvers doc_matrices doc_derivatives doc_zero_test
+        doc_geometry doc_codegen doc_codegen_coulomb doc_plot)
     add_executable(${_doc} ${_doc}.f90)
     target_link_libraries(${_doc} PRIVATE fortsym)
 endforeach()
