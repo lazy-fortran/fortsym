@@ -10,7 +10,7 @@ module fortsym
     use fortsym_expr, only: expr_t, sym, num, rat, exact, real_expr, &
         real_text_expr, algebraic_expr, const, func, func_in, partial, pi_expr, e_expr, &
         i_expr, oo_expr, zoo_expr, nan_expr, sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, &
-        tanh, asinh, acosh, atanh, exp, log, sqrt, abs, erf, erfc, &
+        tanh, asinh, acosh, atanh, exp, log, sqrt, abs, erf, erfc, lambertw, &
         gamma, besselj, besseli, besselk, legendrep, legendreq, &
         elliptic_k, elliptic_e, &
         is_valid, same_arena, operator(+), operator(-), operator(*), &
@@ -440,7 +440,7 @@ module fortsym
     public :: operator(+), operator(-), operator(*), operator(/), operator(**), &
         operator(==), operator(/=)
     public :: sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, &
-        asinh, acosh, atanh, exp, log, sqrt, abs, erf, erfc, gamma, &
+        asinh, acosh, atanh, exp, log, sqrt, abs, erf, erfc, lambertw, gamma, &
         besselj, besseli, besselk, legendrep, legendreq, elliptic_k, elliptic_e, &
         elliptic_k_log_a, elliptic_k_log_b, elliptic_e_log_a, elliptic_e_log_b
     public :: default_arena, symbols

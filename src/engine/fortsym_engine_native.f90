@@ -3848,6 +3848,14 @@ contains
                     end if
                 end if
             end if
+        case ("LambertW")
+            ! W(0) = 0, W(e) = 1, W(-1/e) = -1
+            if (is_zero_id(a, args(1))) out = a%int(0_int64)
+            if (a%kind_of(args(1)) == NK_CONST) then
+                if (chars(a%name_of(args(1))) == "e") out = a%int(1_int64)
+            end if
+            if (args(1) == simplify_mul(a, [a%int(-1_int64), &
+                a%pow(a%const("e"), a%int(-1_int64))])) out = a%int(-1_int64)
         case ("erf", "erfc")
             if (is_zero_id(a, args(1))) then
                 if (name == "erf") then

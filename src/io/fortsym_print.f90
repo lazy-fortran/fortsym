@@ -2855,6 +2855,7 @@ contains
         case ("tanh"); rendered = "tanh"
         case ("erf"); rendered = "operatorname{erf}"
         case ("erfc"); rendered = "operatorname{erfc}"
+        case ("LambertW"); rendered = "operatorname{W}"
         case ("gamma"); rendered = "Gamma"
         case ("elliptic_k"); rendered = "operatorname{K}"
         case ("elliptic_e"); rendered = "operatorname{E}"

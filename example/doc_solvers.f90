@@ -20,6 +20,8 @@ program doc_solvers
     b = [num(5), num(6)]
     print '(a, *(dt, :, ", "))', "[1 2; 3 4] u = [5 6]: u = ", linsolve(a, b)
 
-    roots = solve(exp(x) + x, x, ok=found, message=why)
-    if (.not. found) print '(2a)', "exp(x) + x = 0:  ", why
+    roots = solve(exp(x) + x, x)
+    print '(a, *(dt, :, ", "))', "exp(x) + x = 0:  x = ", roots
+    roots = solve(cos(x) - x, x, ok=found, message=why)
+    if (.not. found) print '(2a)', "cos(x) = x:      ", why
 end program doc_solvers
