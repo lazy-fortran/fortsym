@@ -17,7 +17,7 @@ title: Calculus
 | `integrate(f, x, a, b)` | the definite integral, bounds may be `oo_expr()` or `-oo_expr()` |
 | `limit(f, x, a)`, `limit(f, x, a, dir="+")` | the two-sided or one-sided limit, including poles, `0*oo`, `0/0`, `oo/oo`, `oo - oo` and powers such as `(1 + 1/x)**x` |
 | `series(f, x, a, n)` | the Taylor polynomial of degree `n` about `a` |
-| `summation(f, k, a, b)` | the sum over k = a, ..., b in closed form |
+| `summation(f, k, a, b)` | the sum over k = a, ..., b in closed form; with `b = oo_expr()` the infinite series, `oo_expr()` when it diverges |
 | `product(f, k, a, b)` | the product over k = a, ..., b |
 
 An integral, limit or sum without a proved closed form is refused, never
