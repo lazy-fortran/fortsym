@@ -2616,7 +2616,7 @@ class Matrix:
 
     def _entry_equality_key(self):
         if self._equality_key is None:
-            simplified = self._expression.simplify()
+            simplified = self._expression.expand()
             values = []
             try:
                 if self._column_vector:

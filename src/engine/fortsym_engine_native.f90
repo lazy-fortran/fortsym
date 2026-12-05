@@ -121,7 +121,75 @@ contains
         eng = make_native_engine_in(current_arena(), assumptions)
     end function make_native_engine_here
 
+    !> The simplified expression: like terms collected, cancellations and the
+    !> other rewrites of simplify_core, then sin(u)**2 + cos(u)**2 reduced.
     function native_simplify(self, e, limit) result(r)
+        class(native_engine_t), intent(inout) :: self
+        type(expr_t),           intent(in)    :: e
+        type(resource_limit_t), intent(in), optional :: limit
+        type(engine_result_t)                 :: r
+        integer :: reduced
+        type(resource_limit_t) :: unlimited
+
+        r = simplify_core(self, e, limit)
+        if (.not. r%ok) return
+        if (.not. associated(r%value%a, self%home)) return
+        call reset_workspace(self%simplify_memo, self%simplify_stamp, &
+            self%simplify_epoch, r%value%a%size())
+        reduced = pythagorean_tree(r%value%a, r%value%id, self%simplify_memo, &
+            self%simplify_stamp, self%simplify_epoch)
+        if (reduced == r%value%id) return
+        ! The reduced tree may allow further rewrites, such as cos(t)/1.
+        call reset_workspace(self%simplify_memo, self%simplify_stamp, &
+            self%simplify_epoch, r%value%a%size())
+        r%value%id = simplify_id(r%value%a, reduced, self%simplify_memo, &
+            self%simplify_stamp, self%simplify_epoch, unlimited)
+    end function native_simplify
+
+    !> `id` with every sum reduced by simplify_sum, bottom up.
+    recursive function pythagorean_tree(a, id, memo, stamp, epoch) result(out)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: id
+        integer, intent(inout) :: memo(:), stamp(:)
+        integer(int64), intent(in) :: epoch
+        integer :: out
+        integer, allocatable :: children(:)
+        integer :: k
+        logical :: changed
+
+        if (id <= size(memo)) then
+            if (stamp(id) == epoch) then
+                out = memo(id)
+                return
+            end if
+        end if
+        out = id
+        select case (a%kind_of(id))
+        case (NK_ADD, NK_MUL, NK_POW, NK_FUNC)
+            allocate (children(a%nargs_of(id)))
+            changed = .false.
+            do k = 1, a%nargs_of(id)
+                children(k) = pythagorean_tree(a, a%arg_of(id, k), memo, stamp, epoch)
+                if (children(k) /= a%arg_of(id, k)) changed = .true.
+            end do
+            select case (a%kind_of(id))
+            case (NK_ADD)
+                out = simplify_sum(a, children)
+            case (NK_MUL)
+                if (changed) out = a%mul(children)
+            case (NK_POW)
+                if (changed) out = a%pow(children(1), children(2))
+            case (NK_FUNC)
+                if (changed) out = a%func(chars(a%name_of(id)), children)
+            end select
+        end select
+        if (id <= size(memo)) then
+            memo(id) = out
+            stamp(id) = int(epoch)
+        end if
+    end function pythagorean_tree
+
+    function simplify_core(self, e, limit) result(r)
         class(native_engine_t), intent(inout) :: self
         type(expr_t),           intent(in)    :: e
         type(resource_limit_t), intent(in), optional :: limit
@@ -312,7 +380,7 @@ contains
             end if
         end if
         r%seconds = wall_seconds() - started
-    end function native_simplify
+    end function simplify_core
 
     function native_factor(self, e, limit) result(r)
         class(native_engine_t), intent(inout) :: self
@@ -683,7 +751,8 @@ contains
             r%seconds = wall_seconds() - started
             return
         end if
-        r = self%simplify(expanded, limit)
+        ! Collection only: expand does not apply sin(u)**2 + cos(u)**2 = 1.
+        r = simplify_core(self, expanded, limit)
         if (r%ok) then
             ! Simplification may select a compact factored candidate.  Only
             ! expand that result again when it still contains a distributable
@@ -2131,6 +2200,153 @@ contains
         base = a%arg_of(id, 1)
         square = .true.
     end subroutine is_square_power
+
+    !> The collected sum of `operands`, with c*rest*sin(u)**2 + c*rest*cos(u)**2
+    !> replaced by c*rest. Only simplify applies the identity; expand and the
+    !> other operations collect like terms alone. Each replacement removes two
+    !> squares, so the loop ends.
+    function simplify_sum(a, operands) result(out)
+        type(arena_t), intent(inout) :: a
+        integer,       intent(in)    :: operands(:)
+        integer                      :: out
+        integer, allocatable :: terms(:)
+        integer :: k, j, count
+
+        out = simplify_add(a, operands)
+        do
+            if (a%kind_of(out) /= NK_ADD) return
+            count = a%nargs_of(out)
+            allocate (terms(count))
+            do k = 1, count
+                terms(k) = a%arg_of(out, k)
+            end do
+            if (.not. pythagorean_pair(a, terms, k, j)) return
+            terms(k) = pythagorean_rest(a, terms(k))
+            terms(j:count - 1) = terms(j + 1:count)
+            out = simplify_add(a, terms(:count - 1))
+            deallocate (terms)
+        end do
+    end function simplify_sum
+
+    !> Terms k < j that are c*rest*sin(u)**2 and c*rest*cos(u)**2. Each term
+    !> is examined once, and sums with fewer than two squares return at once.
+    logical function pythagorean_pair(a, terms, k, j) result(found)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: terms(:)
+        integer, intent(out) :: k, j
+        integer, allocatable :: which(:), argument(:), rest(:)
+        integer :: i, squares
+
+        found = .false.
+        k = 0
+        j = 0
+        squares = 0
+        do i = 1, size(terms)
+            if (might_hold_trig_square(a, terms(i))) squares = squares + 1
+        end do
+        if (squares < 2) return
+        allocate (which(size(terms)), argument(size(terms)), rest(size(terms)))
+        do i = 1, size(terms)
+            if (.not. trig_square(a, terms(i), which(i), argument(i), rest(i))) which(i) = 0
+        end do
+        do k = 1, size(terms)
+            if (which(k) == 0) cycle
+            do j = k + 1, size(terms)
+                if (which(j) == 0 .or. which(j) == which(k)) cycle
+                if (argument(j) == argument(k) .and. rest(j) == rest(k)) then
+                    found = .true.
+                    return
+                end if
+            end do
+        end do
+    end function pythagorean_pair
+
+    !> A cheap filter: a square of a function, alone or as a factor.
+    logical function might_hold_trig_square(a, term) result(yes)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: term
+        integer :: which, argument, k
+
+        yes = square_of_trig(a, term, which, argument)
+        if (yes .or. a%kind_of(term) /= NK_MUL) return
+        do k = 1, a%nargs_of(term)
+            if (square_of_trig(a, a%arg_of(term, k), which, argument)) then
+                yes = .true.
+                return
+            end if
+        end do
+    end function might_hold_trig_square
+
+    !> Whether `term` is rest*sin(u)**2 (which = 1) or rest*cos(u)**2
+    !> (which = 2), with rest the product of the other factors.
+    logical function trig_square(a, term, which, argument, rest) result(yes)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: term
+        integer, intent(out) :: which, argument, rest
+        integer, allocatable :: others(:)
+        integer :: k, n, factor
+
+        yes = .false.
+        which = 0
+        argument = 0
+        rest = 0
+        if (a%kind_of(term) == NK_MUL) then
+            allocate (others(a%nargs_of(term)))
+            n = 0
+            do k = 1, a%nargs_of(term)
+                factor = a%arg_of(term, k)
+                if (which == 0 .and. square_of_trig(a, factor, which, argument)) cycle
+                n = n + 1
+                others(n) = factor
+            end do
+            if (which == 0) return
+            if (n == 1) then
+                rest = others(1)
+            else
+                rest = a%mul(others(:n))
+            end if
+        else
+            if (.not. square_of_trig(a, term, which, argument)) return
+            rest = a%int(1_int64)
+        end if
+        yes = .true.
+    end function trig_square
+
+    logical function square_of_trig(a, id, which, argument) result(yes)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        integer, intent(out) :: which, argument
+        integer :: base, exponent
+
+        yes = .false.
+        which = 0
+        argument = 0
+        if (a%kind_of(id) /= NK_POW) return
+        base = a%arg_of(id, 1)
+        exponent = a%arg_of(id, 2)
+        if (a%kind_of(exponent) /= NK_INT) return
+        if (a%num_of(exponent) /= 2_int64) return
+        if (a%kind_of(base) /= NK_FUNC) return
+        if (a%nargs_of(base) /= 1) return
+        select case (chars(a%name_of(base)))
+        case ("sin")
+            which = 1
+        case ("cos")
+            which = 2
+        case default
+            return
+        end select
+        argument = a%arg_of(base, 1)
+        yes = .true.
+    end function square_of_trig
+
+    integer function pythagorean_rest(a, term) result(rest)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: term
+        integer :: which, argument
+
+        if (.not. trig_square(a, term, which, argument, rest)) rest = term
+    end function pythagorean_rest
 
     function simplify_add(a, operands) result(out)
         type(arena_t), intent(inout) :: a
