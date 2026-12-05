@@ -17,7 +17,7 @@ module fortsym_solve_transcendental
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_ADD, NK_MUL, NK_POW, &
         NK_FUNC, NK_SYM
     use fortsym_string, only: chars
-    use fortsym_expr, only: expr_t, sym, num, rat, exp, log, asin, acos, atan, &
+    use fortsym_expr, only: expr_t, sym, num, rat, exp, log, asin, acos, atan, lambertw, &
         pi_expr, operator(+), operator(-), operator(*), operator(/), &
         operator(**), operator(==)
     use fortsym_subs, only: subs
@@ -62,6 +62,7 @@ contains
         call product_roots(a, engine, f, x, solver, found, ok, why)
         if (.not. ok) call exp_polynomial_roots(a, engine, f, x, solver, found, ok, why)
         if (.not. ok) call isolated_roots(a, engine, f, x, solver, found, ok, why)
+        if (.not. ok) call lambert_roots(a, engine, f, x, found, ok, why)
         if (.not. ok) return
         call keep_verified(engine, f, x, found, roots)
         root_count = size(roots)
@@ -215,6 +216,84 @@ contains
         ok = .true.
         why = ""
     end subroutine isolated_roots
+
+    !> A*x + B*exp(C*x + E) + D = 0, and x*exp(C*x + E) = r, by the Lambert W
+    !> function: x = -D/A - W(B*C/A*exp(E - C*D/A))/C, x = W(C*r*exp(-E))/C.
+    !> Only the principal branch W0 is returned, as SymPy's solve() does.
+    subroutine lambert_roots(a, engine, f, x, found, ok, why)
+        type(arena_t), target, intent(inout) :: a
+        class(engine_t), intent(inout) :: engine
+        type(expr_t), intent(in) :: f, x
+        type(expr_t), allocatable, intent(out) :: found(:)
+        logical, intent(out) :: ok
+        character(:), allocatable, intent(out) :: why
+        type(expr_t) :: term, linear, scale, slope, offset, constant, exponent, factor
+        type(expr_t) :: coefficient, h
+        integer :: k, n_exp
+        logical :: product_form
+
+        allocate (found(0))
+        ok = .false.
+        why = "not of the form A*x + B*exp(C*x + E) + D or x*exp(C*x + E) = r"
+        linear = num(a, 0)
+        scale = num(a, 0)
+        constant = num(a, 0)
+        n_exp = 0
+        product_form = .false.
+        do k = 1, summand_count(f)
+            term = summand(f, k)
+            if (.not. depends(term, x)) then
+                constant = constant + term
+                cycle
+            end if
+            call split_coefficient(term, x, coefficient, h)
+            if (h == x) then
+                linear = linear + coefficient
+            else if (is_exp(h)) then
+                n_exp = n_exp + 1
+                scale = coefficient
+                exponent = h%arg(1)
+            else if (h%kind() == NK_MUL .and. h%nargs() == 2) then
+                ! x*exp(C*x + E)
+                if (h%arg(1) == x .and. is_exp(h%arg(2))) then
+                    factor = h%arg(2)
+                else if (h%arg(2) == x .and. is_exp(h%arg(1))) then
+                    factor = h%arg(1)
+                else
+                    return
+                end if
+                n_exp = n_exp + 1
+                scale = coefficient
+                exponent = factor%arg(1)
+                product_form = .true.
+            else
+                return
+            end if
+        end do
+        if (n_exp /= 1) return
+        slope = simplified(engine, diff(exponent, x))
+        if (depends(slope, x) .or. slope == num(a, 0)) return
+        offset = simplified(engine, exponent - slope*x)
+        if (product_form) then
+            if (.not. (linear == num(a, 0))) return
+            ! scale*x*exp(C*x + E) + D = 0
+            found = [simplified(engine, lambertw(-slope*constant/scale*exp(-offset))/slope)]
+        else
+            linear = simplified(engine, linear)
+            if (linear == num(a, 0)) return
+            found = [simplified(engine, -constant/linear - lambertw(scale*slope/linear* &
+                exp(offset - slope*constant/linear))/slope)]
+        end if
+        ok = .true.
+        why = ""
+    end subroutine lambert_roots
+
+    logical function is_exp(e) result(yes)
+        type(expr_t), intent(in) :: e
+        yes = .false.
+        if (e%kind() /= NK_FUNC .or. e%nargs() /= 1) return
+        yes = chars(e%name()) == "exp"
+    end function is_exp
 
     !> Distinct roots r with f(r) = 0, proved by simplification or, for
     !> closed numbers, to 1e-12.

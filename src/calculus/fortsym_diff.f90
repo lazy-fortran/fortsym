@@ -381,6 +381,10 @@ contains
         case ("sqrt");  d = dx/(2*sqrt(x))
         case ("erf");   d = 2*exp(-x**2)*dx/sqrt(pi_of(a))
         case ("erfc");  d = -2*exp(-x**2)*dx/sqrt(pi_of(a))
+        case ("LambertW")
+            ! W' = W/(x*(1 + W))
+            one_arg(1) = x
+            d = func("LambertW", one_arg)/(x*(1 + func("LambertW", one_arg)))*dx
         case ("gamma")
             one_arg(1) = x
             two_args(1) = zero_of(a)

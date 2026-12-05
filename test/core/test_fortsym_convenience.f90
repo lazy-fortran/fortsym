@@ -592,9 +592,16 @@ program test_fortsym_convenience
     roots = solve(mu**2 - 2, mu)
     call check("solve returns the roots as an array", size(roots) == 2 .and. &
         same(roots(1)*roots(2), num(-2)), failures)
-    roots = solve(exp(mu) + mu, mu, ok=good, message=why)
+    roots = solve(cos(mu) - mu, mu, ok=good, message=why)
     call check("solve reports an unsupported equation through ok and message", &
         .not. good .and. size(roots) == 0 .and. len(why) > 0, failures)
+    roots = solve(exp(mu) + mu, mu, ok=good)
+    call check("solve exp(x) + x = 0 by the Lambert W function", good .and. &
+        size(roots) == 1, failures)
+    if (good .and. size(roots) == 1) call check("root of exp(x) + x is -W(1)", &
+        roots(1) == -lambertw(num(1)), failures)
+    call check("the derivative of W", simplify(diff(lambertw(mu), mu) - &
+        lambertw(mu)/(mu*(1 + lambertw(mu)))) == num(0), failures)
 
     stale = mu
     call ctx%close()

@@ -51,7 +51,7 @@ module fortsym_expr
               operator(**), operator(==), operator(/=)
     public :: sin, cos, tan, asin, acos, atan, atan2, &
               sinh, cosh, tanh, asinh, acosh, atanh, &
-              exp, log, sqrt, abs, erf, erfc, gamma, besselj, besseli, &
+              exp, log, sqrt, abs, erf, erfc, gamma, lambertw, besselj, besseli, &
               besselk, legendrep, legendreq, elliptic_k, elliptic_e
 
     integer, parameter :: dp = real64
@@ -163,6 +163,9 @@ module fortsym_expr
     interface sqrt; module procedure fn_sqrt; end interface
     interface abs; module procedure fn_abs; end interface
     interface erf; module procedure fn_erf; end interface
+    interface lambertw
+        module procedure fn_lambertw
+    end interface
     interface erfc; module procedure fn_erfc; end interface
     interface gamma; module procedure fn_gamma; end interface
     interface elliptic_k; module procedure fn_elliptic_k; end interface
@@ -1185,6 +1188,13 @@ contains
         type(expr_t)             :: e
         e = apply1("erf", x)
     end function fn_erf
+
+    !> The principal branch W0 of the Lambert W function, W(x)*exp(W(x)) = x.
+    impure elemental function fn_lambertw(x) result(e)
+        type(expr_t), intent(in) :: x
+        type(expr_t)             :: e
+        e = apply1("LambertW", x)
+    end function fn_lambertw
 
     impure elemental function fn_erfc(x) result(e)
         type(expr_t), intent(in) :: x
