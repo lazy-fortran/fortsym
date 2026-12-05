@@ -221,6 +221,18 @@ program test_fortsym_convenience
         good .and. size(roots) == 1, failures)
     if (good) call check("solution of f'' + f = x", roots(1) == &
         mu + sym("C1")*cos(mu) + sym("C2")*sin(mu), failures)
+    roots = dsolve(mu**2*diff(unknown, mu, 2) + mu*diff(unknown, mu) - unknown, unknown, &
+        mu, ok=good)
+    call check("dsolve solves an Euler-Cauchy equation", good .and. size(roots) == 1, &
+        failures)
+    if (good) call check("solution of x**2 f'' + x f' - f = 0", &
+        roots(1) == sym("C1")*mu + sym("C2")/mu, failures)
+    roots = dsolve(diff(unknown, mu) - unknown/mu + unknown**2, unknown, mu, ok=good)
+    call check("dsolve solves a Bernoulli equation", good .and. size(roots) == 1, &
+        failures)
+    roots = dsolve(2*mu + unknown + (mu + 2*unknown)*diff(unknown, mu), unknown, mu, &
+        ok=good)
+    call check("dsolve solves an exact equation", good .and. size(roots) == 2, failures)
     value = factorial(num(5))
     call check("factorial evaluates integers", value == num(120), failures)
     call check("use fortsym leaves the intrinsic dim", dim(5, 3) == 2, failures)
