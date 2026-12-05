@@ -233,6 +233,15 @@ program test_fortsym_convenience
     value = simplify(trig_input, ok=good)
     call check("the trigonometric forms never add operations", good .and. &
         value%operation_count() <= trig_input%operation_count(), failures)
+    value = factor(mu**2 - sigma**2, ok=good)
+    call check("factor splits a polynomial in two variables", &
+        good .and. value == (mu - sigma)*(mu + sigma), failures)
+    value = factor(mu**4 - 5*mu**2 + 6, ok=good)
+    call check("factor splits a quartic into two irreducible quadratics", &
+        good .and. value == (mu**2 - 2)*(mu**2 - 3), failures)
+    value = factor(mu**4 + 1, ok=good)
+    call check("factor proves x**4 + 1 irreducible", good .and. value == mu**4 + 1, &
+        failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &

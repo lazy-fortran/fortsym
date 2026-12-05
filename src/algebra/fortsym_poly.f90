@@ -730,13 +730,22 @@ contains
         integer_factors = .false.
         if (present(primitive)) integer_factors = primitive
 
-        call factor_poly_expr(a, ctx, f%n, nfac, ok, why, integer_factors)
+        if (integer_factors) then
+            ! Complete factorisation over Q, in any number of variables.
+            call flint_factor_expr(a, ctx, f%n, nfac, ok, why)
+        else
+            call factor_poly_expr(a, ctx, f%n, nfac, ok, why, integer_factors)
+        end if
         if (.not. ok) return
         if (p_is_const(f%d)) then
             call const_divide_expr(a, nfac, f%d, out, ok, why)
             return
         end if
-        call factor_poly_expr(a, ctx, f%d, dfac, ok, why, integer_factors)
+        if (integer_factors) then
+            call flint_factor_expr(a, ctx, f%d, dfac, ok, why)
+        else
+            call factor_poly_expr(a, ctx, f%d, dfac, ok, why, integer_factors)
+        end if
         if (.not. ok) return
         out = nfac/dfac
         ok = .true.
@@ -2794,6 +2803,129 @@ contains
         out = acc
         ok = .true.
     end subroutine factor_poly_expr
+
+    !> The complete factorisation of p over Q by FLINT's fmpz_mpoly_factor:
+    !> a rational constant times integer primitive irreducible factors.
+    subroutine flint_factor_expr(a, ctx, p, out, ok, why)
+        use, intrinsic :: iso_c_binding, only: c_int, c_int64_t, c_char, c_size_t, &
+            c_null_char
+        type(arena_t), target,     intent(inout) :: a
+        type(ctx_t),               intent(in)    :: ctx
+        type(poly_t),              intent(in)    :: p
+        type(expr_t),              intent(out)   :: out
+        logical,                   intent(out)   :: ok
+        character(:), allocatable, intent(out)   :: why
+        interface
+            integer(c_int) function fsym_mpoly_factor(nvars, nterms, exps, num, den, &
+                    buffer, size) bind(C, name="fsym_mpoly_factor")
+                import :: c_int, c_int64_t, c_char, c_size_t
+                integer(c_int), value :: nvars, nterms
+                integer(c_int64_t), intent(in) :: exps(*), num(*), den(*)
+                character(kind=c_char), intent(out) :: buffer(*)
+                integer(c_size_t), value :: size
+            end function fsym_mpoly_factor
+        end interface
+        integer(c_int64_t), allocatable :: exps(:), numer(:), denom(:)
+        character(kind=c_char), allocatable :: buffer(:)
+        character(:), allocatable :: text, line
+        type(poly_t) :: fp
+        type(expr_t) :: piece
+        integer(int64) :: cn, cd, coefficient
+        integer :: nv, nt, t, v, status, capacity, position, m, k, mult, terms, j
+        integer :: ios
+
+        ok = .false.
+        why = ""
+        out = num(a, 0)
+        nt = size(p%c)
+        if (nt == 0) then
+            ok = .true.
+            return
+        end if
+        if (p_is_const(p)) then
+            call rat_to_expr(a, p%c(1), out)
+            ok = .true.
+            return
+        end if
+        nv = p%nv
+        allocate (exps(nt*nv), numer(nt), denom(nt))
+        do t = 1, nt
+            do v = 1, nv
+                exps((t - 1)*nv + v) = int(p%ex(v, t), c_int64_t)
+            end do
+            numer(t) = p%c(t)%n
+            denom(t) = p%c(t)%d
+        end do
+        capacity = 65536
+        do
+            allocate (buffer(capacity))
+            status = fsym_mpoly_factor(int(nv, c_int), int(nt, c_int), exps, numer, &
+                denom, buffer, int(capacity, c_size_t))
+            if (status /= 1) exit
+            deallocate (buffer)
+            capacity = 4*capacity
+        end do
+        if (status == 2) then
+            why = OVERFLOW_WHY
+            return
+        end if
+        if (status /= 0) then
+            why = "FLINT could not factor the polynomial"
+            return
+        end if
+        allocate (character(len=capacity) :: text)
+        text = ""
+        do k = 1, capacity
+            if (buffer(k) == c_null_char) exit
+            text = text//buffer(k)
+        end do
+        position = 1
+        line = next_line(text, position)
+        read (line, *, iostat=ios) cn, cd
+        if (ios /= 0) return
+        line = next_line(text, position)
+        read (line, *, iostat=ios) m
+        if (ios /= 0) return
+        call rat_to_expr(a, rat_of(cn), out)
+        if (cd /= 1_int64) out = out/num(a, cd)
+        fp%nv = nv
+        do k = 1, m
+            line = next_line(text, position)
+        read (line, *, iostat=ios) mult, terms
+            if (ios /= 0) return
+            if (allocated(fp%ex)) deallocate (fp%ex, fp%c)
+            allocate (fp%ex(nv, terms), fp%c(terms))
+            do j = 1, terms
+                line = next_line(text, position)
+        read (line, *, iostat=ios) coefficient, fp%ex(:, j)
+                if (ios /= 0) return
+                fp%c(j) = rat_of(coefficient)
+            end do
+            call poly_to_expr(a, ctx, fp, piece, ok, why)
+            if (.not. ok) return
+            if (mult == 1) then
+                out = out*piece
+            else
+                out = out*piece**mult
+            end if
+        end do
+        ok = .true.
+    contains
+        function next_line(all, at) result(line)
+            character(*), intent(in) :: all
+            integer, intent(inout) :: at
+            character(:), allocatable :: line
+            integer :: stop
+            stop = index(all(at:), new_line('a'))
+            if (stop == 0) then
+                line = all(at:)
+                at = len(all) + 1
+            else
+                line = all(at:at + stop - 2)
+                at = at + stop
+            end if
+        end function next_line
+    end subroutine flint_factor_expr
 
     subroutine make_primitive(c, mult, lead)
         ! Scales c by s = lcm(denominators)/gcd(numerators) and lead by 1/s**mult,
