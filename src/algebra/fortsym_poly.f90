@@ -63,6 +63,7 @@ module fortsym_poly
     public :: poly_coefficient_rules
     public :: poly_exponent, poly_gcd_expr, poly_divide
     public :: poly_numerator, poly_denominator, poly_radical_zero
+    public :: poly_groebner
 
     integer(int64), parameter :: MAX_I64 = huge(0_int64)
     integer(int64), parameter :: MIN_I64 = -huge(0_int64) - 1_int64
@@ -2926,6 +2927,170 @@ contains
             end if
         end function next_line
     end subroutine flint_factor_expr
+
+    !> The reduced Groebner basis of the polynomials p(:) over Q in
+    !> lexicographic order vars(1) > vars(2) > ..., by FLINT's Buchberger
+    !> algorithm, with at most max_basis elements of max_terms terms. Every
+    !> generator of every p must be one of vars.
+    subroutine poly_groebner(a, p, vars, basis, ok, why)
+        use, intrinsic :: iso_c_binding, only: c_int, c_int64_t, c_char, c_size_t, &
+            c_null_char
+        type(arena_t), target,     intent(inout) :: a
+        type(expr_t),              intent(in)    :: p(:), vars(:)
+        type(expr_t), allocatable, intent(out)   :: basis(:)
+        logical,                   intent(out)   :: ok
+        character(:), allocatable, intent(out)   :: why
+        interface
+            integer(c_int) function fsym_mpoly_groebner(nvars, npolys, terms, exps, num, &
+                    den, max_basis, max_terms, buffer, size) &
+                    bind(C, name="fsym_mpoly_groebner")
+                import :: c_int, c_int64_t, c_char, c_size_t
+                integer(c_int), value :: nvars, npolys
+                integer(c_int64_t), intent(in) :: terms(*), exps(*), num(*), den(*)
+                integer(c_int64_t), value :: max_basis, max_terms
+                character(kind=c_char), intent(out) :: buffer(*)
+                integer(c_size_t), value :: size
+            end function fsym_mpoly_groebner
+        end interface
+        integer(int64), parameter :: max_basis = 200_int64, max_terms = 2000_int64
+        type(ctx_t) :: ctx
+        type(ratf_t), allocatable :: f(:)
+        type(ratf_t) :: whole
+        type(poly_t) :: fp
+        type(expr_t) :: total
+        integer(c_int64_t), allocatable :: terms(:), exps(:), numer(:), denom(:)
+        integer, allocatable :: order(:)
+        character(kind=c_char), allocatable :: buffer(:)
+        character(:), allocatable :: text, line
+        integer(int64) :: coefficient
+        integer, allocatable :: row(:)
+        integer :: np, nv, i, j, v, t, k, at, status, capacity, m, nterm, ios
+
+        ok = .false.
+        why = ""
+        allocate (basis(0))
+        np = size(p)
+        nv = size(vars)
+        if (np < 1 .or. nv < 1) then
+            why = "a Groebner basis needs polynomials and variables"
+            return
+        end if
+        total = p(1)
+        do i = 2, np
+            total = total + p(i)
+        end do
+        do i = 1, nv
+            total = total + vars(i)
+        end do
+        call read_ratf(a, total, ctx, whole, ok, why)
+        if (.not. ok) return
+        ! order(v) is the position in vars of the context generator v.
+        allocate (order(size(ctx%atom)))
+        order = 0
+        do v = 1, size(ctx%atom)
+            do j = 1, nv
+                if (ctx%atom(v) == vars(j)%id) order(v) = j
+            end do
+            if (order(v) == 0) then
+                ok = .false.
+                why = "the equations contain a symbol or function that is not one of the "// &
+                    "variables"
+                return
+            end if
+        end do
+        allocate (f(np), terms(np))
+        do i = 1, np
+            call read_in_ctx(a, p(i), ctx, f(i), ok, why)
+            if (.not. ok) return
+            if (.not. p_is_const(f(i)%d)) then
+                ok = .false.
+                why = "an equation is not polynomial in the variables"
+                return
+            end if
+            terms(i) = size(f(i)%n%c)
+        end do
+        allocate (exps(nv*sum(terms)), numer(sum(terms)), denom(sum(terms)))
+        exps = 0
+        at = 0
+        do i = 1, np
+            do t = 1, size(f(i)%n%c)
+                at = at + 1
+                do v = 1, size(ctx%atom)
+                    exps((at - 1)*nv + order(v)) = int(f(i)%n%ex(v, t), c_int64_t)
+                end do
+                numer(at) = f(i)%n%c(t)%n
+                denom(at) = f(i)%n%c(t)%d
+            end do
+        end do
+        capacity = 65536
+        do
+            allocate (buffer(capacity))
+            status = fsym_mpoly_groebner(int(nv, c_int), int(np, c_int), terms, exps, &
+                numer, denom, max_basis, max_terms, buffer, int(capacity, c_size_t))
+            if (status /= 1) exit
+            deallocate (buffer)
+            capacity = 4*capacity
+        end do
+        ok = .false.
+        select case (status)
+        case (0)
+        case (2)
+            why = OVERFLOW_WHY
+            return
+        case (4)
+            why = "the Groebner basis exceeds its size limits"
+            return
+        case default
+            why = "FLINT could not compute the Groebner basis"
+            return
+        end select
+        text = ""
+        do k = 1, capacity
+            if (buffer(k) == c_null_char) exit
+            text = text//buffer(k)
+        end do
+        at = 1
+        line = next_line(text, at)
+        read (line, *, iostat=ios) m
+        if (ios /= 0) return
+        fp%nv = size(ctx%atom)
+        allocate (row(nv))
+        do k = 1, m
+            line = next_line(text, at)
+            read (line, *, iostat=ios) nterm
+            if (ios /= 0) return
+            if (allocated(fp%ex)) deallocate (fp%ex, fp%c)
+            allocate (fp%ex(fp%nv, nterm), fp%c(nterm))
+            do j = 1, nterm
+                line = next_line(text, at)
+                read (line, *, iostat=ios) coefficient, row
+                if (ios /= 0) return
+                do v = 1, size(ctx%atom)
+                    fp%ex(v, j) = row(order(v))
+                end do
+                fp%c(j) = rat_of(coefficient)
+            end do
+            basis = [basis, num(a, 0)]
+            call poly_to_expr(a, ctx, fp, basis(k), ok, why)
+            if (.not. ok) return
+        end do
+        ok = .true.
+    contains
+        function next_line(all, position) result(line)
+            character(*), intent(in) :: all
+            integer, intent(inout) :: position
+            character(:), allocatable :: line
+            integer :: stop
+            stop = index(all(position:), new_line('a'))
+            if (stop == 0) then
+                line = all(position:)
+                position = len(all) + 1
+            else
+                line = all(position:position + stop - 2)
+                position = position + stop
+            end if
+        end function next_line
+    end subroutine poly_groebner
 
     subroutine make_primitive(c, mult, lead)
         ! Scales c by s = lcm(denominators)/gcd(numerators) and lead by 1/s**mult,
