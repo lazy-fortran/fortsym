@@ -49,6 +49,7 @@ module fortsym
         complex_expand_expr => complex_expand
     use fortsym_kernel, only: kernel_spec_t, emit_kernel, kernel, KERNEL_SUBROUTINE
     use fortsym_print, only: print_expr, print_expr_latex
+    use fortsym_pretty, only: pretty_text
     use fortsym_integrate_adapter, only: verified_antiderivative
     use fortsym_defint, only: definite_integral
     use fortsym_limits, only: limit_value_t, limit_point_t, finite_point, &
@@ -295,7 +296,7 @@ module fortsym
         expand, factor, cancel, apart, together, collect, &
         series, series_coeff, solve, solve_system, rsolve, solve_inequality, linsolve, &
         det, minor, rank, inv, &
-        nullspace, rref, matmul, evalf, latex, operation_count, free_symbols, &
+        nullspace, rref, matmul, evalf, latex, pretty, pprint, operation_count, free_symbols, &
         charpoly, eigenvals, eigenvects, diagonalize, jordan_form, lu, qr, cholesky, &
         dsolve, factorial
     public :: re_part, im_part, conjugate, arg_of, abs_of, complex_expand
@@ -2108,6 +2109,21 @@ contains
     end function evalf
 
     !> The expression as LaTeX math, without delimiters.
+    !> Two-dimensional Unicode rendering, rows separated by new lines, as
+    !> SymPy's pretty.
+    function pretty(expression) result(text)
+        type(expr_t), intent(in) :: expression
+        character(:), allocatable :: text
+        call require_valid("pretty", expression)
+        text = pretty_text(expression)
+    end function pretty
+
+    !> Prints pretty(expression).
+    subroutine pprint(expression)
+        type(expr_t), intent(in) :: expression
+        write (*, '(a)') pretty(expression)
+    end subroutine pprint
+
     function latex(expression) result(text)
         type(expr_t), intent(in) :: expression
         character(:), allocatable :: text

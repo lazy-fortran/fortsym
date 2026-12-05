@@ -136,6 +136,10 @@ with the branch conditions of the principal logarithm checked through the
 sign inference. No external implementation or tests were adapted. The oracles
 are SymPy 1.14's expand_log and logcombine results for the same expressions.
 
+`src/io/fortsym_pretty.f90` is an original box-layout renderer. No external
+implementation or tests were adapted; the layouts follow the output of SymPy
+1.14's pretty() for the same expressions.
+
 `src/algebra/fortsym_eigen.f90` is an original implementation of textbook
 exact linear algebra: Gauss-Jordan elimination whose pivots are proved nonzero,
 the characteristic polynomial by Faddeev-LeVerrier, eigenvectors as null spaces,
