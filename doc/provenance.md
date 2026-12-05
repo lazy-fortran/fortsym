@@ -126,9 +126,15 @@ the simplified expression, its multiple-angle reduction by the existing
 `trig_reduce` and its tangent form. No external implementation or tests were
 adapted. The oracles are SymPy 1.14's trigsimp results for the same
 expressions.
+
 `src/core/fortsym_sign.f90` is original: sign sets propagated through sums,
 products, powers and monotone elementary functions. No external
 implementation or tests were adapted.
+
+`src/algebra/fortsym_logsimp.f90` is original: expand_log and logcombine
+with the branch conditions of the principal logarithm checked through the
+sign inference. No external implementation or tests were adapted. The oracles
+are SymPy 1.14's expand_log and logcombine results for the same expressions.
 
 `src/algebra/fortsym_eigen.f90` is an original implementation of textbook
 exact linear algebra: Gauss-Jordan elimination whose pivots are proved nonzero,
