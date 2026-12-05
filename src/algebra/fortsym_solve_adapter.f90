@@ -10,6 +10,7 @@ module fortsym_solve_adapter
     use fortsym_expr, only: expr_t, operator(-)
     use fortsym_polysolve, only: solve_polynomial
     use fortsym_solve_rational, only: solve_rational_polynomial
+    use fortsym_solve_transcendental, only: solve_transcendental
     use fortsym_string, only: chars
     implicit none
     private
@@ -19,8 +20,8 @@ module fortsym_solve_adapter
 
 contains
 
-    subroutine calculate_solve(a, engine, equation, variable, roots, root_count, &
-            ok, why)
+    recursive subroutine calculate_solve(a, engine, equation, variable, roots, &
+            root_count, ok, why)
         type(arena_t), target, intent(inout) :: a
         class(engine_t), intent(inout) :: engine
         type(expr_t), intent(in) :: equation, variable
@@ -29,6 +30,7 @@ contains
         logical, intent(out) :: ok
         character(:), allocatable, intent(out) :: why
         type(expr_t) :: residual
+        character(:), allocatable :: transcendental_why
         type(engine_result_t) :: scalar
         character(:), allocatable :: polynomial_why
         character(:), allocatable :: rational_why
@@ -81,8 +83,12 @@ contains
         ! verified linear case, including expressions such as x + a.
         scalar = engine%solve(residual, variable)
         if (.not. scalar%ok) then
+            call solve_transcendental(a, engine, residual, variable, &
+                calculate_solve, roots, root_count, ok, transcendental_why)
+            if (ok) return
             why = polynomial_why//"; rational solver: "//rational_why// &
-                "; scalar solver: "//chars(scalar%message)
+                "; scalar solver: "//chars(scalar%message)// &
+                "; transcendental solver: "//transcendental_why
             return
         end if
         deallocate (roots)

@@ -597,10 +597,17 @@ class SympyDifferentialTest(unittest.TestCase):
                 unmatched.pop(match)
             self.assertEqual(unmatched, [])
 
+    def test_transcendental_solve_matches_sympy(self):
+        oracle_x = oracle.Symbol("solve_transcendental_x")
+        native_x = native.Symbol("solve_transcendental_x")
+        for build in (lambda m, x: m.sin(x), lambda m, x: m.exp(x) - 2,
+                      lambda m, x: m.exp(2 * x) - 3 * m.exp(x) + 2):
+            expected = sorted(str(r) for r in oracle.solve(build(oracle, oracle_x), oracle_x))
+            found = sorted(str(r) for r in native.solve(build(native, native_x), native_x))
+            self.assertEqual(found, expected)
+
     def test_solve_refuses_unsupported_options(self):
         native_x = native.Symbol("solve_refusal_x")
-        with self.assertRaises(native.UnsupportedOperationError):
-            native.solve(native.sin(native_x), native_x)
         with self.assertRaises(native.UnsupportedOperationError):
             native.solve(native_x**2 - 1, native_x + 1)
         with self.assertRaises(native.UnsupportedOperationError):

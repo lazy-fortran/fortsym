@@ -11,6 +11,10 @@ program doc_solvers
     print '(a, *(dt, :, ", "))', "x**2 = 2:        x = ", roots
     roots = solve(equal(x**3, x), x)
     print '(a, *(dt, :, ", "))', "x**3 = x:        x = ", roots
+    roots = solve(exp(2*x) - 3*exp(x) + 2, x)
+    print '(a, *(dt, :, ", "))', "exp(2x) - 3 exp(x) + 2 = 0: x = ", roots
+    roots = solve(sin(x) - rat(1, 2), x)
+    print '(a, *(dt, :, ", "))', "sin(x) = 1/2:    x = ", roots
 
     a = reshape([num(1), num(3), num(2), num(4)], [2, 2])
     b = [num(5), num(6)]
