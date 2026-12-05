@@ -1138,9 +1138,9 @@ contains
     function with_leading_zero(raw) result(text)
         character(*), intent(in)  :: raw
         character(:), allocatable :: text
-        if (len(raw) > 0 .and. raw(1:1) == ".") then
+        if (index(raw, ".") == 1) then
             text = "0"//raw
-        else if (len(raw) > 1 .and. raw(1:2) == "-.") then
+        else if (index(raw, "-.") == 1) then
             text = "-0."//raw(3:)
         else
             text = raw
@@ -2233,7 +2233,7 @@ contains
         logical :: wrap
 
         text = chars(str(a%num_of(id)))
-        if (magnitude .and. len(text) > 0 .and. text(1:1) == "-") then
+        if (magnitude .and. index(text, "-") == 1) then
             text = text(2:)
         end if
         wrap = .not. magnitude .and. a%num_of(id) < 0_int64 .and. &
@@ -2272,9 +2272,9 @@ contains
         logical :: negative
 
         text = chars(a%exact_text_of(id))
-        negative = len(text) > 0 .and. text(1:1) == "-" .and. .not. magnitude
+        negative = index(text, "-") == 1 .and. .not. magnitude
         first = 1
-        if (len(text) > 0 .and. text(1:1) == "-") first = 2
+        if (index(text, "-") == 1) first = 2
         if (negative) call b%append("-")
         slash = index(text, "/")
         if (slash == 0) then
@@ -2294,7 +2294,7 @@ contains
         character(:), allocatable :: text
 
         text = chars(a%real_text_of(id))
-        if (magnitude .and. len(text) > 0 .and. text(1:1) == "-") then
+        if (magnitude .and. index(text, "-") == 1) then
             text = text(2:)
         end if
         call b%append(latex_number(text))
@@ -2309,7 +2309,7 @@ contains
         logical :: wrap
 
         text = chars(str(a%real_of(id)))
-        if (magnitude .and. len(text) > 0 .and. text(1:1) == "-") then
+        if (magnitude .and. index(text, "-") == 1) then
             text = text(2:)
         end if
         wrap = .not. magnitude .and. a%real_of(id) < 0.0_dp .and. &
@@ -2621,7 +2621,7 @@ contains
         integer :: position, close_position
 
         name = original
-        if (len(name) >= 7 .and. name(1:7) == "Global`") name = name(8:)
+        if (index(name, "Global`") == 1) name = name(8:)
         rendered = latex_named_character(name)
         if (len(rendered) > 0) return
 
@@ -2849,12 +2849,12 @@ contains
             yes = a%num_of(id) < 0_int64
         case (NK_BIG_INT, NK_BIG_RAT)
             text = chars(a%exact_text_of(id))
-            yes = len(text) > 0 .and. text(1:1) == "-"
+            yes = index(text, "-") == 1
         case (NK_REAL)
             yes = a%real_of(id) < 0.0_dp
         case (NK_BIG_REAL)
             text = chars(a%real_text_of(id))
-            yes = len(text) > 0 .and. text(1:1) == "-"
+            yes = index(text, "-") == 1
         case (NK_ALGEBRAIC)
             yes = .false.
         end select

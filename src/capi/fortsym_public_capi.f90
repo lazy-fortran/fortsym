@@ -8693,7 +8693,7 @@ contains
 
     subroutine clear_array_outputs(out)
         type(c_ptr), pointer, intent(inout) :: out(:)
-        call clear_handles(out, DIM)
+        call clear_handles(out, size(out))
     end subroutine clear_array_outputs
 
     subroutine clear_handles(out, count)
