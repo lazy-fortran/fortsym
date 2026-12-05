@@ -2767,6 +2767,11 @@ contains
         call u_factor(c, lead, factors, ok, why)
         if (.not. ok) return
 
+        ! Integer primitive factors, as SymPy prints them: n*(n + 1)*(2*n + 1)/6
+        ! rather than the monic n*(n + 1)*(n + 1/2)/3.
+        do k = 1, size(factors)
+            call make_primitive(factors(k)%c, factors(k)%mult, lead)
+        end do
         call rat_to_expr(a, lead, acc)
         do k = 1, size(factors)
             call u_to_poly(factors(k)%c, iv, p%nv, fp)
@@ -2781,6 +2786,43 @@ contains
         out = acc
         ok = .true.
     end subroutine factor_poly_expr
+
+    subroutine make_primitive(c, mult, lead)
+        ! Scales c by s = lcm(denominators)/gcd(numerators) and lead by 1/s**mult,
+        ! so that the product is unchanged. On overflow c and lead stay as they are.
+        type(rat_t), intent(inout) :: c(:)
+        integer,     intent(in)    :: mult
+        type(rat_t), intent(inout) :: lead
+        type(rat_t) :: scale, power, step, scaled(size(c)), new_lead
+        integer(int64) :: l, g
+        integer :: i
+        logical :: ok
+        l = 1_int64
+        g = 0_int64
+        do i = 1, size(c)
+            if (c(i)%n == 0_int64) cycle
+            if (l/gcd_i64(l, c(i)%d) > huge(l)/c(i)%d) return
+            l = l/gcd_i64(l, c(i)%d)*c(i)%d
+            g = gcd_i64(g, abs(c(i)%n))
+        end do
+        if (g == 0_int64) return
+        call rat_make(l, g, scale, ok)
+        if (.not. ok) return
+        do i = 1, size(c)
+            call rat_mul(c(i), scale, scaled(i), ok)
+            if (.not. ok) return
+        end do
+        power = rat_of(1_int64)
+        do i = 1, mult
+            call rat_mul(power, scale, step, ok)
+            if (.not. ok) return
+            power = step
+        end do
+        call rat_div(lead, power, new_lead, ok)
+        if (.not. ok) return
+        c = scaled
+        lead = new_lead
+    end subroutine make_primitive
 
     subroutine const_divide_expr(a, e, d, out, ok, why)
         type(arena_t), target,     intent(inout) :: a
