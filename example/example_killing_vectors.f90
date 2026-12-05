@@ -12,8 +12,8 @@ program example_killing_vectors
     type(chart_t) :: chart
     type(metric_t) :: metric
     type(tensor_t) :: residual
-    type(expr_t) :: coordinates(DIM), position(DIM), values(DIM)
-    type(expr_t) :: components(DIM, DIM), x
+    type(expr_t) :: coordinates(chart_dim), position(chart_dim), values(chart_dim)
+    type(expr_t) :: components(chart_dim, chart_dim), x
     type(engine_result_t) :: checked
     integer :: i, j, indices(2)
 
@@ -28,8 +28,8 @@ program example_killing_vectors
     values(3) = num(arena, 1)
     residual = killing(chart, tensor_vector(chart, values))
     if (.not. tensor_valid(residual)) error stop "chart Killing residual invalid"
-    do i = 1, DIM
-        do j = 1, DIM
+    do i = 1, chart_dim
+        do j = 1, chart_dim
             indices(1) = i
             indices(2) = j
             call assert_zero(tensor_component(residual, indices), &

@@ -13,14 +13,14 @@ program paper_magnetic_native
     type(arena_t), pointer :: arena
     type(chart_t) :: cylindrical
     type(expr_t) :: z, r, phi, mode
-    type(expr_t) :: coordinates(DIM), position(DIM), args(2)
-    type(expr_t) :: potential(DIM), b_up(DIM), b_down(DIM)
-    type(expr_t) :: density_value(DIM), metric(DIM, DIM), volume, expected
-    type(expr_t) :: flat_coordinates(DIM), flat_position(DIM)
-    type(expr_t) :: flat_potential(DIM), reluctivity(DIM, DIM)
-    type(expr_t) :: flat_b(DIM), flat_h(DIM), full_current(DIM)
-    type(expr_t) :: zero_current(DIM), transverse_current(DIM)
-    type(expr_t) :: transverse_expected(DIM), current(DIM), compatibility
+    type(expr_t) :: coordinates(chart_dim), position(chart_dim), args(2)
+    type(expr_t) :: potential(chart_dim), b_up(chart_dim), b_down(chart_dim)
+    type(expr_t) :: density_value(chart_dim), metric(chart_dim, chart_dim), volume, expected
+    type(expr_t) :: flat_coordinates(chart_dim), flat_position(chart_dim)
+    type(expr_t) :: flat_potential(chart_dim), reluctivity(chart_dim, chart_dim)
+    type(expr_t) :: flat_b(chart_dim), flat_h(chart_dim), full_current(chart_dim)
+    type(expr_t) :: zero_current(chart_dim), transverse_current(chart_dim)
+    type(expr_t) :: transverse_expected(chart_dim), current(chart_dim), compatibility
     type(expr_t) :: x, y, q, nu33
     type(chart_t) :: cartesian
     type(fourier_constitutive_t) :: material
@@ -100,8 +100,8 @@ program paper_magnetic_native
     flat_potential(1) = x*y
     flat_potential(2) = x**2
 
-    do i = 1, DIM
-        do j = 1, DIM
+    do i = 1, chart_dim
+        do j = 1, chart_dim
             reluctivity(i, j) = num(arena, 0)
         end do
     end do
@@ -116,7 +116,7 @@ program paper_magnetic_native
     flat_h = h_cov(cartesian, reluctivity, flat_b)
     full_current = curl(cartesian, flat_h)
     zero_current = j_fourier(cartesian, reluctivity, flat_potential, 0)
-    do i = 1, DIM
+    do i = 1, chart_dim
         call assert_zero(zero_current(i) - full_current(i), &
             "n=0 Fourier curl-curl equals full curl-curl")
     end do
@@ -152,7 +152,7 @@ program paper_magnetic_native
 
     print *, "paper_magnetic native derivation"
     call show("sqrtg", volume, facts)
-    do i = 1, DIM
+    do i = 1, chart_dim
         call show("B^"//char(iachar("0") + i), b_up(i), facts)
         call show("B_"//char(iachar("0") + i), b_down(i), facts)
         call show("sqrtg B^"//char(iachar("0") + i), density_value(i), facts)

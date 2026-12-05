@@ -13,13 +13,13 @@ program example_magnetic_flux_coordinates
     type(metric_t) :: flux_metric
     type(magnetic_chart_t) :: magnetic_owner
     type(flux_coordinate_t) :: clebsch
-    type(expr_t) :: coordinates(DIM), position(DIM), potential(DIM)
+    type(expr_t) :: coordinates(chart_dim), position(chart_dim), potential(chart_dim)
     type(expr_t) :: psi, theta, phi, major_radius, minor_radius
-    type(expr_t) :: radial, b(DIM), b_lower(DIM), flux_density(DIM)
+    type(expr_t) :: radial, b(chart_dim), b_lower(chart_dim), flux_density(chart_dim)
     type(expr_t) :: volume_density, expected
     type(expr_t) :: clebsch_values(CLEBSCH_RESIDUAL_COUNT)
-    type(expr_t) :: metric_components(DIM, DIM)
-    type(expr_t) :: reluctivity(DIM, DIM), h_lower(DIM), h_upper(DIM)
+    type(expr_t) :: metric_components(chart_dim, chart_dim)
+    type(expr_t) :: reluctivity(chart_dim, chart_dim), h_lower(chart_dim), h_upper(chart_dim)
     type(form_t) :: potential_form, flux_form, closed_form
     type(engine_result_t) :: checked
     integer :: mask
@@ -90,7 +90,7 @@ program example_magnetic_flux_coordinates
     potential_form = magnetic_chart_potential_form(magnetic_owner)
     flux_form = magnetic_chart_flux_form(magnetic_owner)
     closed_form = exterior_diff(flux_chart, flux_form)
-    do mask = 0, 2**DIM - 1
+    do mask = 0, 2**chart_dim - 1
         if (mask == 3 .or. mask == 5 .or. mask == 6 .or. mask == 7) then
             call assert_zero(form_component(closed_form, mask), &
                 "d flux form = 0")

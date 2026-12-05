@@ -239,7 +239,7 @@ g_inverse = metric_contravariant(spacetime_metric)
 use fortsym
 type(arena_t), target :: a
 type(chart_t) :: chart
-type(expr_t) :: u(DIM), x(DIM), A(DIM), B(DIM), n
+type(expr_t) :: u(chart_dim), x(chart_dim), A(chart_dim), B(chart_dim), n
 
 call a%init()
 u(1) = "Z"
@@ -328,7 +328,7 @@ The magnetic two-form is therefore a derived identity, not a second magnetic
 field representation:
 
 ```fortran
-type(expr_t) :: A(DIM)
+type(expr_t) :: A(chart_dim)
 type(form_t) :: A_form, B_form, volume, flux_form
 
 A_form = form_one(chart, A)
@@ -369,7 +369,7 @@ first-slot-fastest indexing and are read with an explicit index tuple.
 
 ```fortran
 type(tensor_t) :: Bup, Bdown, outer, scalar
-type(expr_t) :: B(DIM), value
+type(expr_t) :: B(chart_dim), value
 integer :: index(1), none(0)
 
 B(1) = "B1"

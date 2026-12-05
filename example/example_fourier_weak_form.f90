@@ -11,15 +11,15 @@ program example_fourier_weak_form
 
     type(arena_t), pointer :: arena
     type(chart_t) :: chart
-    type(expr_t) :: coordinates(DIM), position(DIM), nu(DIM, DIM)
+    type(expr_t) :: coordinates(chart_dim), position(chart_dim), nu(chart_dim, chart_dim)
     type(expr_t) :: z, radius, phi, mode, nu33
-    type(expr_t) :: potential(DIM), current(DIM), transverse_potential(2)
+    type(expr_t) :: potential(chart_dim), current(chart_dim), transverse_potential(2)
     type(expr_t) :: transverse_current(2), residual, residual_pair(2)
     type(expr_t) :: longitudinal_flux_one, longitudinal_flux_two
     type(expr_t) :: longitudinal_boundary, normal(2)
     type(expr_t) :: transverse_flux, transverse_boundary(2), edge_test(2)
     type(expr_t) :: edge_contraction
-    type(expr_t) :: full_current(DIM), full_potential(DIM), full_j(DIM)
+    type(expr_t) :: full_current(chart_dim), full_potential(chart_dim), full_j(chart_dim)
     type(fourier_constitutive_t) :: material
     type(fourier_weak_form_t) :: longitudinal, transverse
     type(engine_result_t) :: checked
