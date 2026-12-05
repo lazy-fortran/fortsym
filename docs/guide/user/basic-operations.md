@@ -21,4 +21,5 @@ act elementwise on arrays.
 | `evalf(f)` | the `real64` value of a closed expression |
 | `print *, f`, `write (unit, '(dt)') f` | the expression as text |
 | `latex(f)` | the expression as LaTeX math |
+| `pretty(f)`, `pprint(f)` | the expression drawn in Unicode over several lines, fractions stacked and exponents raised, as SymPy's `pprint`; `pprint` writes it to standard output |
 | `kernel(name, values, args, outputs)` | a Fortran subroutine, see [code generation](code-generation.html) |

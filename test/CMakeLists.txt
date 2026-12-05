@@ -95,6 +95,7 @@ add_executable(test_typed_intrinsic_compiled
     ${CMAKE_CURRENT_BINARY_DIR}/typed_intrinsic_fixture.f90)
 add_test(NAME test_typed_intrinsic_compiled COMMAND test_typed_intrinsic_compiled)
 fortsym_add_test(test_fortsym_latex io/test_fortsym_latex.f90)
+fortsym_add_test(test_fortsym_pretty io/test_fortsym_pretty.f90)
 fortsym_add_test(test_fortsym_wolfram io/test_fortsym_wolfram.f90)
 fortsym_add_test(test_fortsym_wl_statements io/test_fortsym_wl_statements.f90)
 fortsym_add_test(test_fortsym_wl_filenamejoin io/test_fortsym_wl_filenamejoin.f90)
