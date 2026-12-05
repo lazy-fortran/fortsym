@@ -67,6 +67,7 @@ fortsym_add_test(test_fortsym_polysolve algebra/test_fortsym_polysolve.f90)
 fortsym_add_test(test_fortsym_sums algebra/test_fortsym_sums.f90)
 fortsym_add_test(test_fortsym_gosper algebra/test_fortsym_gosper.f90)
 fortsym_add_test(test_fortsym_polysystem algebra/test_fortsym_polysystem.f90)
+fortsym_add_test(test_fortsym_rsolve algebra/test_fortsym_rsolve.f90)
 fortsym_add_test(test_fortsym_trigrewrite algebra/test_fortsym_trigrewrite.f90)
 
 # --- surface syntax ---
