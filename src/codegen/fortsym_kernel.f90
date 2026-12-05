@@ -1301,6 +1301,10 @@ contains
             if (is_reciprocal_power(a, id)) then
                 if (recip_of(a%arg_of(id, 1)) /= id) &
                     refs(a%arg_of(id, 1)) = refs(a%arg_of(id, 1)) + 1
+            else if (is_negated_product(a, id)) then
+                ! A sum prints s*(-c) as "- c*s" without the product's name,
+                ! so a shared negation shares s.
+                refs(a%arg_of(id, 1)) = refs(a%arg_of(id, 1)) + 1
             end if
             return
         end if
@@ -1481,6 +1485,20 @@ contains
             cost = cost + rematerialization_cost(a, a%arg_of(id, k))
         end do
     end function rematerialization_cost
+
+    !> s*(-c), a product of one factor and a negative integer.
+    pure function is_negated_product(a, id) result(yes)
+        type(arena_t), intent(in) :: a
+        integer,       intent(in) :: id
+        logical                   :: yes
+        integer :: c_id
+        yes = .false.
+        if (a%kind_of(id) /= NK_MUL) return
+        if (a%nargs_of(id) /= 2) return
+        c_id = a%arg_of(id, 2)
+        if (a%kind_of(c_id) /= NK_INT) return
+        yes = a%num_of(c_id) < 0_int64
+    end function is_negated_product
 
     !> A power whose exponent is a negative integer, which the printer emits as
     !> a division.

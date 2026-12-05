@@ -12,10 +12,16 @@ program test_fortsym_cse_reciprocal
     use fortsym_expr, only: expr_t, sym, operator(+), operator(-), &
         operator(*), operator(/), operator(**)
     use fortsym_kernel, only: kernel_spec_t, emit_kernel
+    use fortsym_diff, only: diff
+    use fortsym_engine, only: engine_result_t
+    use fortsym_engine_native, only: native_engine_t, make_native_engine
     use fortsym_string, only: str, chars
     implicit none
     type(arena_t), target :: arena, leaf_arena
-    type(expr_t) :: x, y, z, w, d, roots(2), shared(1)
+    type(expr_t) :: x, y, z, w, d, roots(2), shared(1), bubble(4)
+    type(native_engine_t) :: engine
+    type(engine_result_t) :: simplified
+    integer :: k
     type(kernel_spec_t) :: spec
     character(:), allocatable :: source
 
@@ -97,6 +103,36 @@ program test_fortsym_cse_reciprocal
         error stop 'leaf shared by two roots'
     end if
     print '(a)', 'PASS: leaf shared by two roots'
+
+    ! A sum prints a negated term as a subtraction of its operand, so a shared
+    ! -(x + y + z) must name x + y + z for the sums that subtract it. The
+    ! derivatives of x*y*z*(1 - x - y - z) after simplify share it.
+    engine = make_native_engine(arena)
+    d = x*y*z*(1 - x - y - z)
+    bubble(1) = d
+    bubble(2) = diff(d, x)
+    bubble(3) = diff(d, y)
+    bubble(4) = diff(d, z)
+    do k = 1, 4
+        simplified = engine%simplify(bubble(k))
+        if (simplified%ok) bubble(k) = simplified%value
+    end do
+    spec%name = str('shared_negation')
+    deallocate (spec%args, spec%outputs)
+    allocate (spec%args(3), spec%outputs(4))
+    spec%args(1) = str('x')
+    spec%args(2) = str('y')
+    spec%args(3) = str('z')
+    spec%outputs(1) = str('a')
+    spec%outputs(2) = str('b')
+    spec%outputs(3) = str('c')
+    spec%outputs(4) = str('d')
+    source = chars(emit_kernel(bubble, spec))
+    if (index(source, '= x + y + z') == 0) then
+        print '(a)', source
+        error stop 'operand of a shared negation was not named'
+    end if
+    print '(a)', 'PASS: operand of a shared negation named once'
 
 contains
 
