@@ -60,11 +60,12 @@ module fortsym_integrate
     use fortsym_string, only: str_t, chars
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_REAL, NK_SYM, &
         NK_CONST, NK_ADD, NK_MUL, NK_POW, NK_FUNC
-    use fortsym_expr, only: expr_t, num, rat, is_valid, &
+    use fortsym_expr, only: expr_t, num, rat, sym, is_valid, &
         operator(+), operator(-), operator(*), operator(/), operator(**), &
         operator(==), operator(/=), &
         sin, cos, tan, asin, atan, sinh, cosh, exp, log, sqrt, abs
     use fortsym_diff, only: diff
+    use fortsym_subs, only: subs
     use fortsym_engine, only: engine_result_t, VERDICT_TRUE, VERDICT_FALSE
     use fortsym_engine_native, only: native_engine_t, make_native_engine
     use fortsym_eval, only: binding_t, eval_expr, collect_free_symbols
@@ -217,7 +218,102 @@ contains
         case default
             why = "no rule for this expression shape"
         end select
+        if (.not. found) f = substitution(eng, e, v, found, why, real_domain)
     end function antiderivative
+
+    !> integral(F(g(x))*g'(x)) = integral(F(u)) at u = g(x), for g an
+    !> argument of a function or the base of a power in e: x*exp(x**2),
+    !> 2*x/(x**2 + 1), cos(x)*sin(x)**3. e/g' must be free of x once g is
+    !> written u. The depth bound stops a chain of substitutions.
+    recursive function substitution(eng, e, v, found, why, real_domain) result(f)
+        type(native_engine_t),     intent(inout) :: eng
+        type(expr_t),              intent(in)    :: e, v
+        logical,                   intent(out)   :: found
+        character(:), allocatable, intent(inout) :: why
+        logical,                   intent(in)    :: real_domain
+        type(expr_t)                             :: f
+        integer, parameter :: max_depth = 3
+        integer, save :: depth = 0
+        type(expr_t), allocatable :: candidates(:)
+        type(expr_t) :: u, slope, rest, inner
+        character(:), allocatable :: reason
+        integer :: k
+
+        found = .false.
+        f = num(e%a, 0)
+        if (depth >= max_depth) return
+        allocate (candidates(0))
+        call inner_functions(e, v, candidates)
+        depth = depth + 1
+        u = sym(e%a, "u_substitution_"//itoa(depth))
+        do k = 1, size(candidates)
+            slope = simplified(eng, diff(candidates(k), v))
+            ! Dividing by g' needs g' not identically zero. A parameter could
+            ! make it so, as y in sin(y*x), and such a slope is skipped.
+            if (slope == num(e%a, 0) .or. has_other_symbol(slope, v)) cycle
+            rest = simplified(eng, subs(simplified(eng, e/slope), candidates(k), u))
+            if (has_var(rest, v)) cycle
+            inner = antiderivative(eng, rest, u, found, reason, real_domain)
+            if (found) then
+                f = subs(inner, u, candidates(k))
+                why = ""
+                exit
+            end if
+        end do
+        depth = depth - 1
+    end function substitution
+
+    !> Arguments of functions and bases of powers in e that depend on v,
+    !> largest first, without duplicates and without v itself.
+    recursive subroutine inner_functions(e, v, list)
+        type(expr_t), intent(in) :: e, v
+        type(expr_t), allocatable, intent(inout) :: list(:)
+        type(expr_t) :: g
+        integer :: k
+        if (.not. has_var(e, v)) return
+        g = e
+        if (e%kind() == NK_FUNC .and. e%nargs() == 1) then
+            g = e%arg(1)
+        else if (e%kind() == NK_POW) then
+            g = e%arg(1)
+        end if
+        if ((e%kind() == NK_FUNC .or. e%kind() == NK_POW) .and. .not. (g == v)) then
+            if (.not. any_equal(list, g)) list = [list, g]
+        end if
+        ! The function itself, as log(x) in log(x)/x.
+        if (e%kind() == NK_FUNC) then
+            if (.not. any_equal(list, e)) list = [list, e]
+        end if
+        do k = 1, e%nargs()
+            call inner_functions(e%arg(k), v, list)
+        end do
+    end subroutine inner_functions
+
+    recursive logical function has_other_symbol(e, v) result(yes)
+        type(expr_t), intent(in) :: e, v
+        integer :: k
+        yes = e%kind() == NK_SYM .and. .not. (e == v)
+        if (yes) return
+        do k = 1, e%nargs()
+            if (has_other_symbol(e%arg(k), v)) then
+                yes = .true.
+                return
+            end if
+        end do
+    end function has_other_symbol
+
+    logical function any_equal(list, e) result(yes)
+        type(expr_t), intent(in) :: list(:), e
+        integer :: k
+        yes = .false.
+        do k = 1, size(list)
+            if (list(k) == e) then
+                yes = .true.
+                return
+            end if
+        end do
+    end function any_equal
+
 
     !> Linearity over a sum: every term must integrate, or the sum does not.
     !> Returning the terms that worked and dropping the rest would produce an
@@ -581,6 +677,8 @@ contains
                 end if
             end if
             if (has_trig_or_exp(factor, v)) return
+            ! Only a polynomial: P = 1/x would turn log(x)/x into itself.
+            if (.not. polynomial_factor(factor, v)) return
             polynomial = polynomial*factor
         end do
         if (n_log /= 1) return
@@ -598,6 +696,28 @@ contains
         if (e%kind() /= NK_FUNC .or. e%nargs() /= 1) return
         yes = chars(e%name()) == "exp"
     end function is_exp
+
+    !> v, v**k with a natural k, a sum of such terms, or a constant.
+    recursive logical function polynomial_factor(e, v) result(yes)
+        type(expr_t), intent(in) :: e, v
+        type(expr_t) :: exponent
+        integer :: k
+        yes = .true.
+        if (.not. has_var(e, v) .or. e == v) return
+        yes = .false.
+        select case (e%kind())
+        case (NK_POW)
+            exponent = e%arg(2)
+            if (exponent%kind() /= NK_INT) return
+            if (exponent%int_value() < 0) return
+            yes = polynomial_factor(e%arg(1), v)
+        case (NK_ADD, NK_MUL)
+            do k = 1, e%nargs()
+                if (.not. polynomial_factor(e%arg(k), v)) return
+            end do
+            yes = .true.
+        end select
+    end function polynomial_factor
 
     recursive logical function has_trig_or_exp(e, v) result(yes)
         type(expr_t), intent(in) :: e, v
