@@ -21,4 +21,9 @@ multiplies.
 | `rank(a)` | rank as an integer |
 | `nullspace(a)` | a basis of the null space as columns |
 | `rref(a, pivots)` | reduced row echelon form and pivot columns |
+| `charpoly(a, x)` | det(x I - a) |
+| `eigenvals(a, multiplicities)` | the distinct eigenvalues and their multiplicities |
+| `eigenvects(a, values)` | the eigenvectors as columns and the eigenvalue of each |
+| `call diagonalize(a, p, d)`, `call jordan_form(a, p, j)` | a = p d p⁻¹ with d diagonal, a = p j p⁻¹ in Jordan form |
+| `call lu(a, l, u, permutation)`, `call qr(a, q, r)`, `cholesky(a)` | the LU, QR and Cholesky decompositions |
 | `matmul(a, b)` | matrix product |
