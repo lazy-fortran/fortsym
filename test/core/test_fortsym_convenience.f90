@@ -40,6 +40,7 @@ program test_fortsym_convenience
     type(expr_t) :: stale
     type(context_t) :: ctx
     type(engine_result_t) :: result, zero_result
+    type(expr_t) :: value
     logical :: good, exact_good, context_ok
     character(:), allocatable :: why
     integer :: failures, root_count
@@ -112,38 +113,40 @@ program test_fortsym_convenience
     write (printed, '(dt)') sine + mu
     call check("formatted output prints the expression", &
         trim(printed) == chars(print_expr(sine + mu)), failures)
-    result = subs(mu + sigma, mu, sigma)
-    substituted = result%value
+    value = subs(mu + sigma, mu, sigma, ok=good)
+    substituted = value
     call check("facade exposes structural substitution", &
-        result%ok .and. substituted == sigma + sigma, failures)
+        good .and. substituted == sigma + sigma, failures)
     substitution_old(1) = mu
     substitution_old(2) = sigma
     substitution_new(1) = sigma
     substitution_new(2) = mu
-    result = subs_many(mu + 2*sigma, substitution_old, substitution_new)
+    value = subs(mu + 2*sigma, substitution_old, substitution_new, ok=good)
     call check("facade exposes simultaneous substitution", &
-        result%ok .and. result%value == sigma + 2*mu, failures)
-    result = diff(mu*mu, mu)
-    derivative = result%value
+        good .and. value == sigma + 2*mu, failures)
+    value = diff(mu*mu, mu, ok=good)
+    derivative = value
     call check("facade exposes evaluated differentiation", &
-        result%ok .and. derivative == 2*mu, failures)
-    result = simplify(mu + 0)
-    simplified = result%value
+        good .and. derivative == 2*mu, failures)
+    value = simplify(mu + 0, ok=good)
+    simplified = value
     call check("facade exposes native simplification", &
-        result%ok .and. simplified == mu, failures)
-    result = expand((mu + 1)*(mu + 2))
-    expanded = result%value
+        good .and. simplified == mu, failures)
+    value = expand((mu + 1)*(mu + 2), ok=good)
+    expanded = value
     call check("facade exposes native expansion", &
-        result%ok .and. expanded == mu**2 + 3*mu + 2, failures)
-    result = factor(mu**2 + 2*mu + 1)
-    factored = result%value
+        good .and. expanded == mu**2 + 3*mu + 2, failures)
+    value = factor(mu**2 + 2*mu + 1, ok=good)
+    factored = value
     call check("facade exposes native factorisation", &
-        result%ok .and. factored == (mu + 1)**2, failures)
-    call solve((mu - 1)**2, mu, roots, root_count, good, why)
+        good .and. factored == (mu + 1)**2, failures)
+    roots = solve((mu - 1)**2, mu, ok=good, message=why)
+    root_count = size(roots)
     call check("facade exposes distinct verified roots", &
         good .and. root_count == 1 .and. roots(1) == num(default_storage, 1_int64), &
         failures)
-    call solve((mu - 1)/(mu + 1), mu, roots, root_count, good, why)
+    roots = solve((mu - 1)/(mu + 1), mu, ok=good, message=why)
+    root_count = size(roots)
     call check("facade exposes verified rational roots", &
         good .and. root_count == 1 .and. roots(1) == num(default_storage, 1_int64), &
         failures)
@@ -153,7 +156,7 @@ program test_fortsym_convenience
     linear_matrix(2, 2) = num(default_storage, 4_int64)
     linear_right_hand_side(1) = num(default_storage, 5_int64)
     linear_right_hand_side(2) = num(default_storage, 6_int64)
-    call linsolve(linear_matrix, linear_right_hand_side, linear_values, good, why)
+    linear_values = linsolve(linear_matrix, linear_right_hand_side, ok=good, message=why)
     call check("facade exposes verified exact linsolve", &
         good .and. size(linear_values) == 2 .and. &
         linear_values(1) == num(default_storage, -4_int64) .and. &
@@ -257,106 +260,106 @@ program test_fortsym_convenience
         call check("facade exposes exact matrix division", &
             sum_entry == rat(default_storage, 1_int64, 2_int64), failures)
     end if
-    result = series(exp(mu), mu, num(default_storage, 0_int64), 3)
-    series_value = result%value
+    value = series(exp(mu), mu, num(default_storage, 0_int64), 3, ok=good)
+    series_value = value
     series_expected = 1 + mu + mu**2/2 + mu**3/6
     zero_result = zero_test(series_value - series_expected)
     call check("facade exposes bounded Taylor series", &
-        result%ok .and. zero_result%ok .and. &
+        good .and. zero_result%ok .and. &
         zero_result%verdict == VERDICT_TRUE, failures)
-    result = series_coeff((mu + 2)**4, mu, num(default_storage, 0_int64), 2)
-    series_coefficient = result%value
+    value = series_coeff((mu + 2)**4, mu, num(default_storage, 0_int64), 2, ok=good)
+    series_coefficient = value
     call check("facade exposes exact Taylor coefficients", &
-        result%ok .and. series_coefficient == num(default_storage, 24_int64), &
+        good .and. series_coefficient == num(default_storage, 24_int64), &
         failures)
-    result = series(1/mu, mu, num(default_storage, 0_int64), 2)
-    call check("facade refuses singular Taylor coefficients", .not. result%ok, failures)
-    result = re_part(i_expr(default_storage))
+    value = series(1/mu, mu, num(default_storage, 0_int64), 2, ok=good)
+    call check("facade refuses singular Taylor coefficients", .not. good, failures)
+    value = re_part(i_expr(default_storage), ok=good)
     call check("facade exposes the real-part operation", &
-        result%ok .and. result%value == num(default_storage, 0_int64), failures)
-    result = im_part(i_expr(default_storage))
+        good .and. value == num(default_storage, 0_int64), failures)
+    value = im_part(i_expr(default_storage), ok=good)
     call check("facade exposes the imaginary-part operation", &
-        result%ok .and. result%value == num(default_storage, 1_int64), failures)
-    result = conjugate(i_expr(default_storage))
-    zero_result = zero_test(result%value + i_expr(default_storage))
+        good .and. value == num(default_storage, 1_int64), failures)
+    value = conjugate(i_expr(default_storage), ok=good)
+    zero_result = zero_test(value + i_expr(default_storage))
     call check("facade conjugation has the independent inverse identity", &
-        result%ok .and. zero_result%ok .and. &
+        good .and. zero_result%ok .and. &
         zero_result%verdict == VERDICT_TRUE, &
         failures)
-    result = arg_of(num(default_storage, -1_int64))
+    value = arg_of(num(default_storage, -1_int64), ok=good)
     call check("facade exposes the principal argument", &
-        result%ok .and. result%value == pi_expr(default_storage), failures)
-    result = abs_of(i_expr(default_storage))
+        good .and. value == pi_expr(default_storage), failures)
+    value = abs_of(i_expr(default_storage), ok=good)
     call check("facade exposes the complex modulus", &
-        result%ok .and. result%value == num(default_storage, 1_int64), failures)
-    result = abs_of(num(default_storage, 2_int64) + i_expr(default_storage))
+        good .and. value == num(default_storage, 1_int64), failures)
+    value = abs_of(num(default_storage, 2_int64) + i_expr(default_storage), ok=good)
     call check("complex modulus keeps exact rectangular values", &
-        result%ok .and. result%value == sqrt(num(default_storage, 5_int64)), failures)
-    result = abs_of(mu)
-    call check("native complex modulus refuses unknown reality", .not. result%ok, failures)
-    result = complex_expand(i_expr(default_storage))
+        good .and. value == sqrt(num(default_storage, 5_int64)), failures)
+    value = abs_of(mu, ok=good)
+    call check("native complex modulus refuses unknown reality", .not. good, failures)
+    value = complex_expand(i_expr(default_storage), ok=good)
     call check("facade exposes rectangular complex expansion", &
-        result%ok .and. result%value == i_expr(default_storage), failures)
-    result = complex_expand(exp(i_expr(default_storage)))
+        good .and. value == i_expr(default_storage), failures)
+    value = complex_expand(exp(i_expr(default_storage)), ok=good)
     call check("complex expansion preserves the principal exponential form", &
-        result%ok .and. result%value == cos(num(default_storage, 1_int64)) + &
+        good .and. value == cos(num(default_storage, 1_int64)) + &
         i_expr(default_storage)*sin(num(default_storage, 1_int64)), failures)
-    result = complex_expand(oo_expr(default_storage))
+    value = complex_expand(oo_expr(default_storage), ok=good)
     call check("complex expansion preserves positive infinity", &
-        result%ok .and. result%value == oo_expr(default_storage), failures)
-    result = complex_expand(zoo_expr(default_storage))
+        good .and. value == oo_expr(default_storage), failures)
+    value = complex_expand(zoo_expr(default_storage), ok=good)
     call check("complex expansion maps complex infinity to undefined", &
-        result%ok .and. result%value == nan_expr(default_storage), failures)
-    result = complex_expand(nan_expr(default_storage))
+        good .and. value == nan_expr(default_storage), failures)
+    value = complex_expand(nan_expr(default_storage), ok=good)
     call check("complex expansion preserves undefined", &
-        result%ok .and. result%value == nan_expr(default_storage), failures)
-    result = complex_expand(mu)
-    call check("native complex expansion refuses unknown reality", .not. result%ok, failures)
-    result = re_part(mu)
-    call check("facade refuses unknown complex reality", .not. result%ok, failures)
-    result = subs(explicit_mu + explicit_sigma, explicit_mu, explicit_sigma)
-    substituted = result%value
+        good .and. value == nan_expr(default_storage), failures)
+    value = complex_expand(mu, ok=good)
+    call check("native complex expansion refuses unknown reality", .not. good, failures)
+    value = re_part(mu, ok=good)
+    call check("facade refuses unknown complex reality", .not. good, failures)
+    value = subs(explicit_mu + explicit_sigma, explicit_mu, explicit_sigma, ok=good)
+    substituted = value
     call check("explicit arena uses facade substitution", &
-        result%ok .and. substituted == explicit_sigma + explicit_sigma, failures)
-    result = diff(concurrent_mu*concurrent_mu, concurrent_mu)
+        good .and. substituted == explicit_sigma + explicit_sigma, failures)
+    value = diff(concurrent_mu*concurrent_mu, concurrent_mu, ok=good)
     call check("independent arenas can be interleaved", &
-        result%ok .and. result%value == 2*concurrent_mu, failures)
-    result = diff(explicit_mu*explicit_mu, explicit_mu)
-    derivative = result%value
+        good .and. value == 2*concurrent_mu, failures)
+    value = diff(explicit_mu*explicit_mu, explicit_mu, ok=good)
+    derivative = value
     call check("explicit arena uses facade differentiation", &
-        result%ok .and. derivative == 2*explicit_mu, failures)
-    result = simplify(explicit_mu + 0)
-    simplified = result%value
+        good .and. derivative == 2*explicit_mu, failures)
+    value = simplify(explicit_mu + 0, ok=good)
+    simplified = value
     call check("explicit arena uses facade simplification", &
-        result%ok .and. simplified == explicit_mu, failures)
-    result = expand((explicit_mu + 1)*(explicit_mu + 2))
-    expanded = result%value
+        good .and. simplified == explicit_mu, failures)
+    value = expand((explicit_mu + 1)*(explicit_mu + 2), ok=good)
+    expanded = value
     call check("explicit arena uses facade expansion", &
-        result%ok .and. expanded == explicit_mu**2 + 3*explicit_mu + 2, failures)
-    result = factor(explicit_mu**2 + 2*explicit_mu + 1)
-    factored = result%value
+        good .and. expanded == explicit_mu**2 + 3*explicit_mu + 2, failures)
+    value = factor(explicit_mu**2 + 2*explicit_mu + 1, ok=good)
+    factored = value
     call check("explicit arena uses facade factorisation", &
-        result%ok .and. factored == (explicit_mu + 1)**2, failures)
+        good .and. factored == (explicit_mu + 1)**2, failures)
 
     base_context = make_assumption_context(explicit_arena)
     positive_context = with_assumption(base_context, positive(explicit_mu), context_ok)
     call check("value-style context accepts same-arena fact", context_ok, failures)
-    result = simplify(sqrt(explicit_mu**2), assumptions=base_context)
+    value = simplify(sqrt(explicit_mu**2), assumptions=base_context, ok=good)
     call check("base context stays assumption-free", &
-        result%ok .and. result%value == sqrt(explicit_mu**2), failures)
-    result = simplify(sqrt(explicit_mu**2), assumptions=positive_context)
+        good .and. value == sqrt(explicit_mu**2), failures)
+    value = simplify(sqrt(explicit_mu**2), assumptions=positive_context, ok=good)
     call check("derived positive context is isolated and effective", &
-        result%ok .and. result%value == explicit_mu, failures)
-    result = refine(sqrt(explicit_mu**2), positive_context)
+        good .and. value == explicit_mu, failures)
+    value = refine(sqrt(explicit_mu**2), positive_context, ok=good)
     call check("facade refine uses an explicit context", &
-        result%ok .and. result%value == explicit_mu, failures)
+        good .and. value == explicit_mu, failures)
     relation = greater(explicit_mu, num(explicit_arena, 1_int64))
     relation_context = with_assumption(base_context, relation, context_ok)
     call check("value-style context accepts a bounded lower relation", &
         context_ok, failures)
-    result = refine(sqrt(explicit_mu**2), relation_context)
+    value = refine(sqrt(explicit_mu**2), relation_context, ok=good)
     call check("bounded lower relation refines through the facade", &
-        result%ok .and. result%value == explicit_mu, failures)
+        good .and. value == explicit_mu, failures)
     relation = greater(explicit_mu, num(explicit_arena, -1_int64))
     relation_context = with_assumption(base_context, relation, context_ok)
     call check("unsupported lower relation is refused", .not. context_ok, failures)
@@ -366,9 +369,9 @@ program test_fortsym_convenience
     nonnegative_context = with_assumption(base_context, &
         nonnegative(explicit_sigma), context_ok)
     call check("second derived context accepts same-arena fact", context_ok, failures)
-    result = simplify(sqrt(explicit_sigma**2), assumptions=nonnegative_context)
+    value = simplify(sqrt(explicit_sigma**2), assumptions=nonnegative_context, ok=good)
     call check("derived nonnegative context is independent", &
-        result%ok .and. result%value == explicit_sigma, failures)
+        good .and. value == explicit_sigma, failures)
     integer_context = with_assumption(base_context, &
         integer_valued(explicit_mu), context_ok)
     call check("value-style context accepts integer fact", context_ok, failures)
@@ -379,26 +382,27 @@ program test_fortsym_convenience
     rational_context = with_assumption(base_context, &
         rational_valued(explicit_mu), context_ok)
     call check("value-style context accepts rational fact", context_ok, failures)
-    result = re_part(explicit_mu, assumptions=positive_context)
+    value = re_part(explicit_mu, assumptions=positive_context, ok=good)
     call check("real-part facade accepts explicit assumptions", &
-        result%ok .and. result%value == explicit_mu, failures)
-    result = im_part(explicit_mu, assumptions=positive_context)
+        good .and. value == explicit_mu, failures)
+    value = im_part(explicit_mu, assumptions=positive_context, ok=good)
     call check("imaginary-part facade uses explicit reality", &
-        result%ok .and. result%value == num(explicit_arena, 0_int64), failures)
-    result = conjugate(explicit_mu, assumptions=positive_context)
+        good .and. value == num(explicit_arena, 0_int64), failures)
+    value = conjugate(explicit_mu, assumptions=positive_context, ok=good)
     call check("conjugation facade uses explicit reality", &
-        result%ok .and. result%value == explicit_mu, failures)
+        good .and. value == explicit_mu, failures)
     result = zero_test(sqrt(explicit_mu**2) - explicit_mu, &
         assumptions=positive_context)
     call check("zero query accepts an explicit context", &
         result%ok .and. result%verdict == VERDICT_TRUE, failures)
-    result = diff(explicit_mu**2, explicit_mu, assumptions=positive_context)
+    value = diff(explicit_mu**2, explicit_mu, assumptions=positive_context, ok=good)
     call check("differentiation accepts an explicit context", &
-        result%ok .and. result%value == 2*explicit_mu, failures)
+        good .and. value == 2*explicit_mu, failures)
     foreign_context = make_assumption_context(concurrent_arena)
-    result = simplify(sqrt(explicit_mu**2), assumptions=foreign_context)
+    value = simplify(sqrt(explicit_mu**2), assumptions=foreign_context, ok=good, &
+        message=why)
     call check("foreign explicit context is refused", &
-        .not. result%ok .and. chars(result%message) == &
+        .not. good .and. why == &
         "simplify: assumptions belong to a different arena", failures)
     result = zero_test(mu - mu)
     call check("facade zero query proves an identity", &
@@ -409,11 +413,47 @@ program test_fortsym_convenience
     result = zero_test(sin(mu))
     call check("facade zero query preserves unknown", &
         result%ok .and. result%verdict == VERDICT_UNKNOWN, failures)
-    result = subs(mu, mu, explicit_mu)
+    value = subs(mu, mu, explicit_mu, ok=good, message=why)
     call check("facade reports cross-arena substitution refusal", &
-        .not. result%ok .and. .not. is_valid(result%value) .and. &
-        chars(result%message) == "subs: expressions belong to different arenas", &
+        .not. good .and. .not. is_valid(value) .and. &
+        why == "subs: expressions belong to different arenas", &
         failures)
+
+    call check("diff takes the order of the derivative", &
+        same(diff(mu**4, mu, 2), 12*mu**2), failures)
+    call check("subs replaces a list of expressions at once", &
+        same(subs(mu + 2*sigma, [mu, sigma], [sigma, mu]), sigma + 2*mu), failures)
+    call check("integrate finds a verified antiderivative", &
+        same(integrate(mu*exp(mu), mu), (mu - 1)*exp(mu)), failures)
+    call check("integrate evaluates a definite integral", &
+        same(integrate(mu**2, mu, num(0), num(1)), rat(1, 3)), failures)
+    call check("integrate takes an infinite bound", &
+        same(integrate(exp(-mu), mu, num(0), oo_expr()), num(1)), failures)
+    call check("limit removes a removable singularity", &
+        same(limit(sin(mu)/mu, mu, num(0)), num(1)), failures)
+    call check("limit at infinity compares degrees", &
+        same(limit((2*mu**2 + 1)/(mu**2 - 3), mu, oo_expr()), num(2)), failures)
+    value = limit(1/mu, mu, num(0), ok=good)
+    call check("limit refuses a pole with different one-sided limits", .not. good, &
+        failures)
+    call check("product evaluates a finite product", &
+        same(product(mu, mu, num(1), num(5)), num(120)), failures)
+    call check("cancel removes a common factor", &
+        same(cancel((mu**2 - 1)/(mu - 1)), mu + 1), failures)
+    call check("apart splits into partial fractions", &
+        same(apart(1/(mu**2 - 1), mu), rat(1, 2)/(mu - 1) - rat(1, 2)/(mu + 1)), &
+        failures)
+    call check("together combines over a common denominator", &
+        same(together(1/mu + 1/(mu + 1)), (2*mu + 1)/(mu*(mu + 1))), failures)
+    call check("collect groups by powers", &
+        same(collect(sigma*mu + mu + sigma*mu**2, mu), &
+        sigma*mu**2 + (sigma + 1)*mu), failures)
+    roots = solve(mu**2 - 2, mu)
+    call check("solve returns the roots as an array", size(roots) == 2 .and. &
+        same(roots(1)*roots(2), num(-2)), failures)
+    roots = solve(exp(mu) + mu, mu, ok=good, message=why)
+    call check("solve reports an unsupported equation through ok and message", &
+        .not. good .and. size(roots) == 0 .and. len(why) > 0, failures)
 
     stale = mu
     call ctx%close()
@@ -444,6 +484,15 @@ contains
             failures = failures + 1
         end if
     end subroutine check
+
+    !> Whether a and b have the same value, decided by the zero test.
+    logical function same(a, b)
+        type(expr_t), intent(in) :: a, b
+        type(engine_result_t) :: verdict
+
+        verdict = zero_test(a - b)
+        same = verdict%ok .and. verdict%verdict == VERDICT_TRUE
+    end function same
 
     logical function contains_name(names, wanted)
         type(str_t), intent(in) :: names(:)

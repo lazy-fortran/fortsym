@@ -104,9 +104,9 @@ contains
         end if
         call simplify_all(qdot)
         block
-            type(engine_result_t) :: pf_simplified
+            type(expr_t) :: pf_simplified
             pf_simplified = simplify(pf)
-            pf = pf_simplified%value
+            pf = pf_simplified
         end block
 
         call check_identity(suite, engine, "magnetic: xdot = vx", qdot(1) - vx)
@@ -334,11 +334,11 @@ contains
     !> using" convention fortsym's own kernel generation follows.
     subroutine simplify_all(v)
         type(expr_t), intent(inout) :: v(:)
-        type(engine_result_t) :: r
+        type(expr_t) :: r
         integer :: k
         do k = 1, size(v)
             r = simplify(v(k))
-            v(k) = r%value
+            v(k) = r
         end do
     end subroutine simplify_all
 

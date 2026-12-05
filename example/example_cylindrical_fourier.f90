@@ -13,7 +13,8 @@ program example_cylindrical_fourier
     type(expr_t) :: coordinates(DIM), position(DIM), potential(DIM)
     type(expr_t) :: z, radius, phi, mode, density_value(DIM)
     type(expr_t) :: expected(DIM)
-    type(engine_result_t) :: checked, displayed
+    type(engine_result_t) :: checked
+    type(expr_t) :: displayed
 
     arena => default_arena()
     z = "Z"
@@ -48,14 +49,11 @@ program example_cylindrical_fourier
     print '(a,a)', "  sqrt(g) = |R|, signed J = R; mode n = ", &
         chars(print_expr(mode))
     displayed = simplify(density_value(1))
-    if (.not. displayed%ok) error stop "display simplification failed"
-    print '(a,a)', "  sqrt(g) B^Z = ", chars(print_expr(displayed%value))
+    print '(a,a)', "  sqrt(g) B^Z = ", chars(print_expr(displayed))
     displayed = simplify(density_value(2))
-    if (.not. displayed%ok) error stop "display simplification failed"
-    print '(a,a)', "  sqrt(g) B^R = ", chars(print_expr(displayed%value))
+    print '(a,a)', "  sqrt(g) B^R = ", chars(print_expr(displayed))
     displayed = simplify(density_value(3))
-    if (.not. displayed%ok) error stop "display simplification failed"
-    print '(a,a)', "  sqrt(g) B^phi = ", chars(print_expr(displayed%value))
+    print '(a,a)', "  sqrt(g) B^phi = ", chars(print_expr(displayed))
 
 contains
 

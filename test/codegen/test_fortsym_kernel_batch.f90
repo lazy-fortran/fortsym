@@ -9,7 +9,7 @@ program test_fortsym_kernel_batch
     ! glibc may call the vector math library in the vectorised loop, which
     ! agrees with libm to a few ulp.
     use, intrinsic :: iso_fortran_env, only: real64
-    use fortsym, only: arena_t, expr_t, sym, num, sin, exp, diff, engine_result_t, &
+    use fortsym, only: arena_t, expr_t, sym, num, sin, exp, diff, &
         operator(+), operator(-), operator(*), operator(/), operator(**)
     use fortsym_proc, only: proc_available
     use fortsym_string, only: str_t, str, chars
@@ -103,7 +103,6 @@ contains
         logical, intent(out) :: good
         type(arena_t), target :: arena
         type(expr_t) :: x, y, a, roots(1)
-        type(engine_result_t) :: d
         character(:), allocatable :: message
 
         call arena%init()
@@ -118,8 +117,7 @@ contains
         case (3)
             roots(1) = sin(x)*exp(-y*y) + a*exp(x)/(num(arena, 2) + sin(y))
         case default
-            d = diff(sin(x*y)*exp(a*x)/(num(arena, 1) + x**2), x)
-            roots(1) = d%value
+            roots(1) = diff(sin(x*y)*exp(a*x)/(num(arena, 1) + x**2), x)
         end select
         call lower_kernel_ir(roots, ir, good, message)
     end subroutine make_ir
@@ -129,7 +127,6 @@ contains
         type(arena_t), target, intent(inout) :: arena
         type(expr_t), intent(out) :: roots(1)
         type(expr_t) :: x, y, a
-        type(engine_result_t) :: d
 
         x = sym(arena, "x")
         y = sym(arena, "y")
@@ -142,8 +139,7 @@ contains
         case (3)
             roots(1) = sin(x)*exp(-y*y) + a*exp(x)/(num(arena, 2) + sin(y))
         case default
-            d = diff(sin(x*y)*exp(a*x)/(num(arena, 1) + x**2), x)
-            roots(1) = d%value
+            roots(1) = diff(sin(x*y)*exp(a*x)/(num(arena, 1) + x**2), x)
         end select
     end subroutine make_roots
 

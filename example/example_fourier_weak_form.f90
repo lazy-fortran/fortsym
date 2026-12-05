@@ -121,9 +121,7 @@ program example_fourier_weak_form
     print '(a)', "       boundary flux = nubar_t grad_t(A_3)"
     print '(a)', "  n/=0: transverse edge branch; mass = n**2*nubar_t"
     print '(a)', "       boundary flux = nu33 curl_t(a)"
-    checked = simplify(residual_pair(1))
-    if (.not. checked%ok) error stop "transverse residual display failed"
-    print '(a,a)', "  residual_1(n) = ", chars(print_expr(checked%value))
+    print '(a, dt)', "  residual_1(n) = ", simplify(residual_pair(1))
 
 contains
 

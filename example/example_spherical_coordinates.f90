@@ -158,12 +158,7 @@ contains
         type(expr_t), intent(in) :: expression
         character(*), intent(in) :: label
 
-        checked = simplify(expression)
-        if (.not. checked%ok) then
-            write (*, '(a)') "FAILED: simplification: "//label
-            error stop 1
-        end if
-        checked = zero_test(checked%value)
+        checked = zero_test(simplify(expression))
         if (.not. checked%ok .or. checked%verdict /= VERDICT_TRUE) then
             write (*, '(a)') "FAILED: "//label
             error stop 1
