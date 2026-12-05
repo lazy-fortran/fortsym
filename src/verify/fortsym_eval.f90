@@ -369,6 +369,12 @@ contains
         case ("abs");   v = abs(x)
         case ("erf");   v = erf(x)
         case ("erfc");  v = erfc(x)
+        case ("LambertW")
+            if (x < -exp(-1.0_dp)) then
+                defined = .false.
+            else
+                v = lambert_w0(x)
+            end if
         case ("elliptic_k", "elliptic_e")
             ! Real-valued only below the logarithmic singularity at m = 1.
             if (x >= 1.0_dp) then
@@ -402,6 +408,33 @@ contains
     !> m < 1 by the arithmetic-geometric mean, DLMF 19.8.1 and 19.8.6:
     !> K = pi/(2 M(1, sqrt(1-m))), E = K (1 - sum_n 2**(n-1) c_n**2),
     !> c_0**2 = m, c_(n+1) = (a_n - g_n)/2.
+    !> The principal branch of W(x)*exp(W(x)) = x for x >= -1/e by Halley's
+    !> iteration, started from the branch-point series near -1/e, from
+    !> log(1 + x) for moderate x and from log(x) - log(log(x)) for large x.
+    pure function lambert_w0(x) result(w)
+        real(dp), intent(in) :: x
+        real(dp) :: w, e, f, step
+        integer :: k
+        if (x == 0.0_dp) then
+            w = 0.0_dp
+            return
+        end if
+        if (x < -0.25_dp) then
+            w = -1.0_dp + sqrt(2.0_dp*(1.0_dp + exp(1.0_dp)*x))
+        else if (x < 3.0_dp) then
+            w = log(1.0_dp + x)
+        else
+            w = log(x) - log(log(x))
+        end if
+        do k = 1, 50
+            e = exp(w)
+            f = w*e - x
+            step = f/(e*(w + 1.0_dp) - (w + 2.0_dp)*f/(2.0_dp*w + 2.0_dp))
+            w = w - step
+            if (abs(step) <= 4.0_dp*epsilon(1.0_dp)*(1.0_dp + abs(w))) exit
+        end do
+    end function lambert_w0
+
     pure function complete_elliptic(m, first_kind) result(value)
         real(dp), intent(in) :: m
         logical, intent(in) :: first_kind

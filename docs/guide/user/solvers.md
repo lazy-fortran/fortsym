@@ -14,7 +14,8 @@ title: Solvers
 residual `f`, meaning f = 0, or `equal(lhs, rhs)`. Besides polynomial and
 rational equations it solves products, polynomials in exp(g x), and equations
 in which x appears in one term of exp, log, sqrt, a constant power, sin, cos
-or tan, with the principal solutions SymPy returns. Every root is substituted
+or tan, with the principal solutions SymPy returns. A*x + B*exp(C*x) + D = 0
+and x*exp(C*x) = r are solved by the Lambert W function, `lambertw(x)`. Every root is substituted
 back and verified. `linsolve(a, b)` solves the linear system a u = b with an
 exact rational matrix `a`. Both stop with the reason when they cannot solve,
 unless `ok` and `message` are passed.
