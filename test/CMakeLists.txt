@@ -72,6 +72,7 @@ fortsym_add_test(test_fortsym_rsolve algebra/test_fortsym_rsolve.f90)
 fortsym_add_test(test_fortsym_inequality algebra/test_fortsym_inequality.f90)
 fortsym_add_test(test_fortsym_trigrewrite algebra/test_fortsym_trigrewrite.f90)
 fortsym_add_test(test_fortsym_trigsimp algebra/test_fortsym_trigsimp.f90)
+fortsym_add_test(test_fortsym_logsimp algebra/test_fortsym_logsimp.f90)
 
 # --- surface syntax ---
 fortsym_add_test(test_fortsym_roundtrip io/test_fortsym_roundtrip.f90)

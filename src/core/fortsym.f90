@@ -39,6 +39,7 @@ module fortsym
     use fortsym_rsolve, only: rsolve_linear
     use fortsym_inequality, only: solve_univariate_inequality
     use fortsym_trigsimp, only: trigsimp_expr
+    use fortsym_logsimp, only: expand_log_expr, logcombine_expr
     use fortsym_matrix_adapter, only: calculate_matrix_det, calculate_matrix_rank, &
         calculate_matrix_inverse, calculate_matrix_null_space, calculate_matrix_rref, &
         calculate_matrix_multiply, calculate_matrix_minor
@@ -290,6 +291,7 @@ module fortsym
     public :: str, chars, itoa, indexed, words
     public :: context_t, current_arena
     public :: subs, diff, integrate, limit, summation, product, simplify, trigsimp, refine, &
+        expand_log, logcombine, &
         expand, factor, cancel, apart, together, collect, &
         series, series_coeff, solve, solve_system, rsolve, solve_inequality, linsolve, &
         det, minor, rank, inv, &
@@ -1641,6 +1643,47 @@ contains
         call require_valid("trigsimp", expression)
         simplest = trigsimp_expr(expression)
     end function trigsimp
+
+    !> log(a*b) -> log(a) + log(b), log(a**p) -> p*log(a) and log(exp(u)) -> u
+    !> where the assumptions prove a, b > 0 and p, u real, or everywhere with
+    !> force = .true.
+    function expand_log(expression, assumptions, force) result(expanded)
+        type(expr_t), intent(in) :: expression
+        type(assumption_context_t), optional, intent(in) :: assumptions
+        logical, optional, intent(in) :: force
+        type(expr_t) :: expanded
+        type(assumption_context_t) :: none
+        logical :: forced
+        call require_valid("expand_log", expression)
+        forced = .false.
+        if (present(force)) forced = force
+        if (present(assumptions)) then
+            expanded = expand_log_expr(expression, assumptions, forced)
+        else
+            none = make_assumption_context(expression%a)
+            expanded = expand_log_expr(expression, none, forced)
+        end if
+    end function expand_log
+
+    !> c*log(a) + d*log(b) -> log(a**c*b**d) where the assumptions prove
+    !> a, b > 0 and c, d real, or everywhere with force = .true.
+    function logcombine(expression, assumptions, force) result(combined)
+        type(expr_t), intent(in) :: expression
+        type(assumption_context_t), optional, intent(in) :: assumptions
+        logical, optional, intent(in) :: force
+        type(expr_t) :: combined
+        type(assumption_context_t) :: none
+        logical :: forced
+        call require_valid("logcombine", expression)
+        forced = .false.
+        if (present(force)) forced = force
+        if (present(assumptions)) then
+            combined = logcombine_expr(expression, assumptions, forced)
+        else
+            none = make_assumption_context(expression%a)
+            combined = logcombine_expr(expression, none, forced)
+        end if
+    end function logcombine
 
     function solve(equation, variable, ok, message) result(roots)
         type(expr_t), intent(in) :: equation, variable
