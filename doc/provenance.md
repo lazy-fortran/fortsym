@@ -63,6 +63,13 @@ Bernoulli numbers from their recurrence (Knopp, *Theory and Application of
 Infinite Series*, §§ 6, 14, 32). Divergence follows the term test. No external
 implementation or tests were adapted. Its oracles are the values SymPy 1.14
 returns for the same series, such as pi**2/6, 1/2 for 1/(4 k**2 - 1) and exp(x).
+`src/algebra/fortsym_solve_transcendental.f90` is an original implementation of
+equation solving by factor splitting, the substitution y = exp(g x) for
+exponentials of linear arguments, and isolation of one term c h(u) with the
+principal inverse of exp, log, sqrt, constant powers and the trigonometric
+functions, returning both principal solutions of sin and cos as SymPy's solve()
+does. No external implementation or tests were adapted. Its oracles are the
+roots SymPy 1.14 returns for the same equations and substitution of every root.
 
 The Gaussian-rational Wolfram serialization is an original composition of the
 existing FLINT component bridge and exact rational arithmetic: a linear minimal

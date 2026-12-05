@@ -176,6 +176,18 @@ program test_fortsym_convenience
     value = summation(1/mu, mu, num(1), oo_expr(), ok=good)
     call check("summation of the harmonic series diverges", &
         good .and. value == oo_expr(), failures)
+    roots = solve(exp(2*mu) - 3*exp(mu) + 2, mu, ok=good)
+    call check("solve substitutes y = exp(x)", good .and. size(roots) == 2, failures)
+    if (good .and. size(roots) == 2) call check("roots of exp(2x) - 3 exp(x) + 2", &
+        roots(1) == num(0) .and. roots(2) == log(num(2)), failures)
+    roots = solve(sin(mu) - rat(1, 2), mu, ok=good)
+    call check("solve gives both principal solutions of sin(x) = 1/2", &
+        good .and. size(roots) == 2, failures)
+    if (good .and. size(roots) == 2) call check("solutions of sin(x) = 1/2", &
+        roots(1) == pi_expr(default_storage)/6 .and. &
+        roots(2) == 5*pi_expr(default_storage)/6, failures)
+    roots = solve(log(mu) - 1, mu, ok=good)
+    call check("solve inverts log", good .and. size(roots) == 1, failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &
