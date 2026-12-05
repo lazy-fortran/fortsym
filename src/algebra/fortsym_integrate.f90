@@ -290,6 +290,10 @@ contains
             if (.not. all_exponential) then
                 f = polynomial_times_exponential(eng, e, v, found)
                 if (found) return
+                f = exp_trig_polynomial(eng, e, v, found, real_domain)
+                if (found) return
+                f = polynomial_times_log(eng, e, v, found, real_domain)
+                if (found) return
                 why = "product of "//itoa(n_active)// &
                     " factors that all depend on the variable: "// &
                     "no rule for parts or substitution"
@@ -352,6 +356,257 @@ contains
             derivative = simplified(eng, diff(derivative, v))
         end do
     end function polynomial_times_exponential
+
+    !> A product of a monomial x**n, exponentials of linear arguments and
+    !> sines and cosines of linear arguments. The trigonometric factors are
+    !> turned into a sum of single sin(b*x + d) and cos(b*x + d) by the
+    !> product-to-sum identities. The antiderivatives of
+    !> exp(a*x)*(p*cos(b*x + d) + q*sin(b*x + d)) stay in that span, with
+    !> (p, q) mapped by M = [[a, -b], [b, a]]/(a**2 + b**2), so repeated
+    !> integration by parts gives
+    !>     integral(x**n*exp(a*x)*T) = sum_k (-1)**k n!/(n - k)! x**(n - k)
+    !>                                 exp(a*x)*(M**(k + 1) (p, q)).(C, S).
+    !> A product whose polynomial part is a sum is expanded first.
+    recursive function exp_trig_polynomial(eng, e, v, found, real_domain) result(f)
+        type(native_engine_t), intent(inout) :: eng
+        type(expr_t),          intent(in)    :: e, v
+        logical,               intent(out)   :: found
+        logical,               intent(in)    :: real_domain
+        type(expr_t)                         :: f
+        integer, parameter :: max_terms = 64
+        type(expr_t) :: coefficient, rate, factor, base, slope, offset, expanded, power
+        type(expr_t) :: weight(max_terms), frequency(max_terms), phase(max_terms)
+        integer :: kind(max_terms)
+        type(expr_t) :: inner
+        integer :: k, j, n, m, count, factor_kind
+        logical :: linear, ok_inner
+        character(:), allocatable :: reason
+        type(engine_result_t) :: r
+
+        found = .false.
+        f = num(e%a, 0)
+        coefficient = num(e%a, 1)
+        rate = num(e%a, 0)
+        n = 0
+        count = 1
+        weight(1) = num(e%a, 1)
+        frequency(1) = num(e%a, 0)
+        phase(1) = num(e%a, 0)
+        kind(1) = 0
+        do k = 1, e%nargs()
+            factor = e%arg(k)
+            if (.not. has_var(factor, v)) then
+                coefficient = coefficient*factor
+                cycle
+            end if
+            m = 1
+            base = factor
+            if (factor%kind() == NK_POW) then
+                power = factor%arg(2)
+                if (power%kind() /= NK_INT) return
+                m = int(power%int_value())
+                if (m < 1) return
+                base = factor%arg(1)
+            end if
+            if (base == v) then
+                n = n + m
+                cycle
+            end if
+            if (base%kind() == NK_ADD) then
+                ! (x + 1)*sin(x): expand and integrate term by term.
+                r = eng%expand(e)
+                if (.not. r%ok) return
+                expanded = r%value
+                if (expanded%kind() /= NK_ADD) return
+                inner = antiderivative(eng, expanded, v, ok_inner, reason, real_domain)
+                found = ok_inner
+                if (found) f = inner
+                return
+            end if
+            if (base%kind() /= NK_FUNC .or. base%nargs() /= 1) return
+            call linear_in(eng, base%arg(1), v, slope, offset, linear)
+            if (.not. linear) return
+            select case (chars(base%name()))
+            case ("exp")
+                rate = rate + m*slope
+                coefficient = coefficient*exp(m*offset)
+                cycle
+            case ("cos")
+                factor_kind = 1
+            case ("sin")
+                factor_kind = 2
+            case default
+                return
+            end select
+            do j = 1, m
+                call multiply_trig(weight, frequency, phase, kind, count, &
+                    factor_kind, slope, offset, found)
+                if (.not. found) return
+            end do
+            found = .false.
+        end do
+        rate = simplified(eng, rate)
+        do k = 1, count
+            f = f + weight(k)*exp_trig_monomial(eng, v, n, rate, &
+                simplified(eng, frequency(k)), simplified(eng, phase(k)), kind(k))
+        end do
+        f = simplified(eng, coefficient*f)
+        found = .true.
+    end function exp_trig_polynomial
+
+    !> Multiplies the sum of weight*T(frequency*x + phase) by one factor
+    !> cos (kind 1) or sin (kind 2) of slope*x + offset.
+    subroutine multiply_trig(weight, frequency, phase, kind, count, factor_kind, &
+            slope, offset, ok)
+        type(expr_t), intent(inout) :: weight(:), frequency(:), phase(:)
+        integer, intent(inout) :: kind(:), count
+        integer, intent(in) :: factor_kind
+        type(expr_t), intent(in) :: slope, offset
+        logical, intent(out) :: ok
+        type(expr_t) :: w(size(weight)), b(size(weight)), d(size(weight))
+        integer :: t(size(weight)), k, n
+
+        ok = .false.
+        n = 0
+        do k = 1, count
+            if (n + 2 > size(weight)) return
+            if (kind(k) == 0) then
+                n = n + 1
+                w(n) = weight(k)
+                b(n) = slope
+                d(n) = offset
+                t(n) = factor_kind
+                cycle
+            end if
+            ! u = frequency*x + phase, v = slope*x + offset
+            w(n + 1) = weight(k)/2
+            w(n + 2) = weight(k)/2
+            b(n + 1) = frequency(k) - slope
+            d(n + 1) = phase(k) - offset
+            b(n + 2) = frequency(k) + slope
+            d(n + 2) = phase(k) + offset
+            if (kind(k) == 1 .and. factor_kind == 1) then
+                t(n + 1:n + 2) = 1                       ! cos u cos v
+            else if (kind(k) == 2 .and. factor_kind == 2) then
+                t(n + 1:n + 2) = 1                       ! sin u sin v
+                w(n + 2) = -w(n + 2)
+            else if (kind(k) == 2) then
+                t(n + 1:n + 2) = 2                       ! sin u cos v
+            else
+                t(n + 1:n + 2) = 2                       ! cos u sin v
+                w(n + 1) = -w(n + 1)
+            end if
+            n = n + 2
+        end do
+        weight(:n) = w(:n)
+        frequency(:n) = b(:n)
+        phase(:n) = d(:n)
+        kind(:n) = t(:n)
+        count = n
+        ok = .true.
+    end subroutine multiply_trig
+
+    !> integral(x**n*exp(a*x)*T(b*x + d)) with T = 1 (kind 0), cos or sin.
+    function exp_trig_monomial(eng, v, n, a, b, d, kind) result(f)
+        type(native_engine_t), intent(inout) :: eng
+        type(expr_t), intent(in) :: v, a, b, d
+        integer, intent(in) :: n, kind
+        type(expr_t) :: f
+        type(expr_t) :: p, q, next_p, next_q, r, c, s, falling, x_power
+        integer :: k
+        logical :: constant_trig
+
+        constant_trig = b == num(v%a, 0)
+        if (constant_trig) then
+            ! T(d) is a constant factor.
+            c = num(v%a, 1)
+            if (kind == 1) c = cos(d)
+            if (kind == 2) c = sin(d)
+            if (a == num(v%a, 0)) then
+                f = c*v**(n + 1)/(n + 1)
+                return
+            end if
+            p = c
+            q = num(v%a, 0)
+            c = num(v%a, 1)
+            s = num(v%a, 0)
+        else
+            c = cos(b*v + d)
+            s = sin(b*v + d)
+            p = num(v%a, 0)
+            q = num(v%a, 0)
+            if (kind == 1) p = num(v%a, 1)
+            if (kind == 2) q = num(v%a, 1)
+        end if
+        r = simplified(eng, a**2 + b**2)
+        f = num(v%a, 0)
+        falling = num(v%a, 1)
+        do k = 0, n
+            next_p = simplified(eng, (a*p - b*q)/r)
+            next_q = simplified(eng, (b*p + a*q)/r)
+            p = next_p
+            q = next_q
+            x_power = num(v%a, 1)
+            if (n - k > 0) x_power = v**(n - k)
+            f = f + (-1)**k*falling*x_power*(p*c + q*s)
+            falling = falling*(n - k)
+        end do
+        f = exp(a*v)*f
+    end function exp_trig_monomial
+
+    !> P(x)*log(L) for a polynomial P: Q*log(L) - integral(Q*L'/L) with Q an
+    !> antiderivative of P.
+    recursive function polynomial_times_log(eng, e, v, found, real_domain) result(f)
+        type(native_engine_t), intent(inout) :: eng
+        type(expr_t),          intent(in)    :: e, v
+        logical,               intent(out)   :: found
+        logical,               intent(in)    :: real_domain
+        type(expr_t)                         :: f
+        type(expr_t) :: polynomial, logarithm, factor, q, rest
+        character(:), allocatable :: reason
+        integer :: k, n_log
+
+        found = .false.
+        f = num(e%a, 0)
+        polynomial = num(e%a, 1)
+        n_log = 0
+        do k = 1, e%nargs()
+            factor = e%arg(k)
+            if (factor%kind() == NK_FUNC .and. factor%nargs() == 1) then
+                if (chars(factor%name()) == "log" .and. has_var(factor, v)) then
+                    n_log = n_log + 1
+                    logarithm = factor
+                    cycle
+                end if
+            end if
+            if (has_trig_or_exp(factor, v)) return
+            polynomial = polynomial*factor
+        end do
+        if (n_log /= 1) return
+        q = antiderivative(eng, polynomial, v, found, reason, real_domain)
+        if (.not. found) return
+        rest = antiderivative(eng, simplified(eng, q*diff(logarithm%arg(1), v)/ &
+            logarithm%arg(1)), v, found, reason, real_domain)
+        if (.not. found) return
+        f = simplified(eng, q*logarithm - rest)
+    end function polynomial_times_log
+
+    recursive logical function has_trig_or_exp(e, v) result(yes)
+        type(expr_t), intent(in) :: e, v
+        integer :: k
+        yes = .false.
+        if (.not. has_var(e, v)) return
+        if (e%kind() == NK_FUNC) then
+            yes = .true.
+            return
+        end if
+        do k = 1, e%nargs()
+            if (has_trig_or_exp(e%arg(k), v)) then
+                yes = .true.
+                return
+            end if
+        end do
+    end function has_trig_or_exp
 
     !> Split a product into a variable-free coefficient, the summed
     !> arguments of its exponential factors and the remaining factors.
