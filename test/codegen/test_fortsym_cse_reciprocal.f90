@@ -14,8 +14,8 @@ program test_fortsym_cse_reciprocal
     use fortsym_kernel, only: kernel_spec_t, emit_kernel
     use fortsym_string, only: str, chars
     implicit none
-    type(arena_t), target :: arena
-    type(expr_t) :: x, y, z, d, roots(2), shared(1)
+    type(arena_t), target :: arena, leaf_arena
+    type(expr_t) :: x, y, z, w, d, roots(2), shared(1)
     type(kernel_spec_t) :: spec
     character(:), allocatable :: source
 
@@ -79,6 +79,24 @@ program test_fortsym_cse_reciprocal
         error stop 'unit reciprocal was copied or a constant was named'
     end if
     print '(a)', 'PASS: unit reciprocal named once, constants left alone'
+
+    ! A leaf shared by two roots has no exponent: reading one reads past the
+    ! argument list. The newest node of a fresh arena sits at that end.
+    call leaf_arena%init()
+    w = sym(leaf_arena, 'w')
+    roots = [w, w]
+    spec%name = str('shared_leaf')
+    deallocate (spec%args, spec%outputs)
+    allocate (spec%args(1), spec%outputs(2))
+    spec%args(1) = str('w')
+    spec%outputs(1) = str('a')
+    spec%outputs(2) = str('b')
+    source = chars(emit_kernel(roots, spec))
+    if (index(source, 'a = w') == 0 .or. index(source, 'b = w') == 0) then
+        print '(a)', source
+        error stop 'leaf shared by two roots'
+    end if
+    print '(a)', 'PASS: leaf shared by two roots'
 
 contains
 
