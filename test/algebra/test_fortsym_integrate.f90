@@ -23,7 +23,7 @@ program test_fortsym_integrate
     use fortsym_expr, only: expr_t, sym, num, rat, func, &
         operator(+), operator(-), operator(*), &
         operator(/), operator(**), &
-        sin, cos, exp, log, sqrt, sinh, cosh, tan
+        sin, cos, exp, log, sqrt, sinh, cosh, tan, atan
     use fortsym_eval, only: binding_t, eval_expr
     use fortsym_integrate, only: integrate
     implicit none
@@ -203,6 +203,19 @@ contains
 
     subroutine test_elementary_functions()
         call check_against_quadrature("int sin(x) dx", sin(x), 0.2_dp, 1.2_dp)
+        call check_against_quadrature("int x*sin(x) dx", x*sin(x), 0.2_dp, 1.2_dp)
+        call check_against_quadrature("int x**2*cos(x) dx", x**2*cos(x), 0.2_dp, 1.2_dp)
+        call check_against_quadrature("int exp(2x)*cos(3x) dx", exp(2*x)*cos(3*x), &
+            0.2_dp, 1.2_dp)
+        call check_against_quadrature("int x*exp(-x)*sin(x) dx", x*exp(-x)*sin(x), &
+            0.2_dp, 1.2_dp)
+        call check_against_quadrature("int sin(x)*cos(3x) dx", sin(x)*cos(3*x), &
+            0.2_dp, 1.2_dp)
+        call check_against_quadrature("int exp(x)*cos(x)**2 dx", exp(x)*cos(x)**2, &
+            0.2_dp, 1.2_dp)
+        call check_against_quadrature("int (x + 1)*sin(x) dx", (x + 1)*sin(x), &
+            0.2_dp, 1.2_dp)
+        call check_against_quadrature("int x*log(x) dx", x*log(x), 0.2_dp, 1.2_dp)
         call check_against_quadrature("int cos(x) dx", cos(x), 0.2_dp, 1.2_dp)
         call check_against_quadrature("int tan(x) dx", tan(x), 0.1_dp, 1.0_dp)
         call check_against_quadrature("int exp(x) dx", exp(x), -0.5_dp, 0.9_dp)
@@ -396,8 +409,8 @@ contains
         ! Non-elementary: the error function is not in the rule set, and there
         ! is no substitution that reaches it from here.
         call refuses("int exp(x**2) dx", exp(x**2), "not linear")
-        ! Needs integration by parts.
-        call refuses("int x*sin(x) dx", x*sin(x), "parts")
+        ! Needs integration by parts with an inverse function.
+        call refuses("int x*atan(x) dx", x*atan(x), "parts")
         ! Needs a general substitution.
         call refuses("int sin(x**2) dx", sin(x**2), "not linear")
         ! A rational term whose exact partial fractions still need a rule is
