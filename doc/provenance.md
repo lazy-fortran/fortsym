@@ -265,5 +265,6 @@ was copied.
 It evaluates an expression before and after the emitter's rewrites in real128
 at fixed probe points and propagates a first-order rounding bound through
 sums, products, powers and functions of one argument, which is elementary
-error analysis. The native arena is reused. No third-party implementation or
-fixture was copied.
+error analysis. The printed statements are read back with the native Fortran
+parser and evaluated in order. The native arena and parser are reused. No
+third-party implementation or fixture was copied.

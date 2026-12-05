@@ -14,7 +14,7 @@ derivatives reuse intermediate results.
 | `temp_prefix` | optional prefix of the temporaries, which are named after their expressions (`x_y`, `sin_x_y`) |
 | `generator` | program named in the header, to regenerate the file |
 | `exact` | `.false.` (default): the fastest kernel of the same value up to rounding, with numbers folded into one literal (`0.1_dp`), half-integer powers as `sqrt`, one division per shared denominator and constants such as `inv_sqrt_pi` named; `.true.`: the expression as written, rationals as quotients |
-| `check_rewrites` | `.true.` (default): every output is evaluated before and after the rewrites at three points in real128, and emission fails with the output's name if the value changed beyond rounding. Costs generation time only |
+| `check_rewrites` | `.true.` (default): every output is evaluated before and after the rewrites at three points in real128, and emission fails with the output's name if the value changed beyond rounding. For scalar real64 kernels the printed statements are also read back and evaluated, which checks common subexpressions, temporary names and their order. Costs generation time only |
 
 ```fortran
 {!example/doc_codegen.f90!}
