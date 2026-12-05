@@ -98,6 +98,9 @@ module fortsym_engine_native
         procedure :: solve => native_solve
     end type native_engine_t
 
+    ! The base that stands for exp in power_parts: no node has id 0.
+    integer, parameter :: exp_base = 0
+
 contains
 
     function make_native_engine_in(home, assumptions) result(eng)
@@ -3202,6 +3205,8 @@ contains
             e = simplify_add(a, linear_terms(a, group(:m)))
             if (is_zero_id(a, e)) then
                 merged(count) = a%int(1_int64)
+            else if (bases(i) == exp_base) then
+                merged(count) = a%func("exp", [e])
             else if (is_one_id(a, e)) then
                 merged(count) = bases(i)
             else
@@ -3211,9 +3216,17 @@ contains
         if (changed) out = simplify_mul(a, merged(:count))
     end function merge_symbolic_powers
 
+    logical function is_e_constant(a, id) result(yes)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        yes = .false.
+        if (a%kind_of(id) /= NK_CONST) return
+        yes = chars(a%name_of(id)) == "e"
+    end function is_e_constant
+
     !> The summands of `terms`, with sums and c*(sum) for an exact c opened,
     !> so that k - (k + 1) collects to -1.
-    function linear_terms(a, terms) result(flat)
+    recursive function linear_terms(a, terms) result(flat)
         type(arena_t), intent(inout) :: a
         integer, intent(in) :: terms(:)
         integer, allocatable :: flat(:)
@@ -3245,14 +3258,41 @@ contains
         end do
     end function linear_terms
 
-    !> factor = base**exponent, flattening (z**a)**n for integer n.
-    subroutine power_parts(a, factor, base, exponent)
+    !> factor = base**exponent, flattening (z**a)**n for integer n. exp(u)
+    !> and exp(u)**n have the base exp_base and the exponents u and n*u, so
+    !> that exp(a)*exp(b) merges into exp(a + b).
+    recursive subroutine power_parts(a, factor, base, exponent)
         type(arena_t), intent(inout) :: a
         integer, intent(in) :: factor
         integer, intent(out) :: base, exponent
         integer :: inner
         base = factor
         exponent = a%int(1_int64)
+        if (is_exp_node(a, factor)) then
+            base = exp_base
+            exponent = a%arg_of(factor, 1)
+            return
+        end if
+        if (is_e_constant(a, factor)) then
+            base = exp_base
+            return
+        end if
+        if (a%kind_of(factor) == NK_POW) then
+            if (is_e_constant(a, a%arg_of(factor, 1))) then
+                base = exp_base
+                exponent = a%arg_of(factor, 2)
+                return
+            end if
+        end if
+        if (a%kind_of(factor) == NK_POW) then
+            if (is_exp_node(a, a%arg_of(factor, 1)) .and. &
+                a%kind_of(a%arg_of(factor, 2)) == NK_INT) then
+                base = exp_base
+                exponent = simplify_mul(a, [a%arg_of(factor, 2), &
+                    a%arg_of(a%arg_of(factor, 1), 1)])
+                return
+            end if
+        end if
         if (a%kind_of(factor) /= NK_POW) return
         base = a%arg_of(factor, 1)
         exponent = a%arg_of(factor, 2)

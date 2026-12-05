@@ -191,6 +191,11 @@ program test_fortsym_convenience
     value = limit(1/mu, mu, num(0), ok=good)
     call check("a refused value prints as <invalid>", &
         .not. good .and. chars(print_expr(value)) == "<invalid>", failures)
+    value = simplify(exp(-mu)*exp(2*mu), ok=good)
+    call check("simplify merges products of exponentials", &
+        good .and. value == exp(mu), failures)
+    value = simplify(exp(mu)*exp(-mu), ok=good)
+    call check("exp(x)*exp(-x) simplifies to 1", good .and. value == num(1), failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &
