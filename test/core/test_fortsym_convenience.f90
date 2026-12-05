@@ -254,6 +254,13 @@ program test_fortsym_convenience
     value = simplify(mu - (mu + 1/mu), ok=good)
     call check("simplify opens a negated sum that cancels", good .and. value == -1/mu, &
         failures)
+    roots = solve(mu**2 - 2*sigma*mu + sigma**2, mu, ok=good)
+    call check("solve a quadratic with a symbolic double root", good .and. &
+        size(roots) == 1, failures)
+    if (good) call check("double root of (x - s)**2", roots(1) == sigma, failures)
+    roots = solve(sigma*mu**2 - 1, mu, ok=good)
+    call check("solve a quadratic with symbolic coefficients", good .and. &
+        size(roots) == 2, failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &
