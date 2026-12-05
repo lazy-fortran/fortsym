@@ -17,6 +17,7 @@ module fortsym_solve_adapter
 
     public :: calculate_solve
     public :: calculate_solveset
+    public :: equation_residual
 
 contains
 

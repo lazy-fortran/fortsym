@@ -116,6 +116,7 @@ target_sources(fortsym PRIVATE
     calculus/fortsym_diff.f90
     calculus/fortsym_geometry_metadata.f90
     calculus/fortsym_ode.f90
+    calculus/fortsym_dsolve.f90
     calculus/fortsym_chart.f90
     calculus/fortsym_chart_map.f90
     calculus/fortsym_metric.f90

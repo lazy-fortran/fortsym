@@ -828,11 +828,65 @@ contains
                 call emit_power(b, a, id, d, context, ids, names, bindings)
             end if
         case (NK_FUNC)
-            call emit_function(b, a, id, d, ids, names, bindings)
+            if (d%id == DIA_NATIVE .and. is_derivative_node(a, id)) then
+                call emit_derivative(b, a, id, d, ids, names, bindings)
+            else
+                call emit_function(b, a, id, d, ids, names, bindings)
+            end if
         case default
             call b%append("<?>")
         end select
     end subroutine emit
+
+    logical function is_derivative_node(a, id) result(yes)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        integer :: order
+        yes = derivative_order(chars(a%name_of(id)), order)
+        if (yes) yes = a%nargs_of(id) > order + 1
+    end function is_derivative_node
+
+    !> DerivativeN(f, i1, ..., iN, x1, ..., xM) as SymPy displays it:
+    !> Derivative(f(x1, ..., xM), x_i1, ...), with a repeated variable as
+    !> (x, n).
+    recursive subroutine emit_derivative(b, a, id, d, ids, names, bindings)
+        type(strbuf_t), intent(inout) :: b
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        type(dialect_t), intent(in) :: d
+        integer, intent(in) :: ids(:)
+        type(str_t), intent(in) :: names(:)
+        type(kernel_binding_t), intent(in), optional :: bindings(:)
+        integer :: order, m, k, j, index, repeat
+
+        if (.not. derivative_order(chars(a%name_of(id)), order)) return
+        m = a%nargs_of(id) - 1 - order
+        call b%append("Derivative(")
+        call b%append(chars(a%name_of(a%arg_of(id, 1))))
+        call b%append("(")
+        do k = 1, m
+            if (k > 1) call b%append(", ")
+            call emit(b, a, a%arg_of(id, 1 + order + k), d, 0, ids, names, &
+                bindings)
+        end do
+        call b%append(")")
+        k = 1
+        do while (k <= order)
+            index = int(a%num_of(a%arg_of(id, 1 + k)))
+            repeat = 1
+            do j = k + 1, order
+                if (int(a%num_of(a%arg_of(id, 1 + j))) /= index) exit
+                repeat = repeat + 1
+            end do
+            call b%append(", ")
+            if (repeat > 1) call b%append("(")
+            call emit(b, a, a%arg_of(id, 1 + order + index), d, 0, ids, names, &
+                bindings)
+            if (repeat > 1) call b%append(", "//chars(str(repeat))//")")
+            k = k + repeat
+        end do
+        call b%append(")")
+    end subroutine emit_derivative
 
     subroutine emit_algebraic(b, a, id, d, context)
         type(strbuf_t), intent(inout) :: b
@@ -2674,6 +2728,10 @@ contains
         integer :: k
 
         name = chars(a%name_of(id))
+        if (is_derivative_node(a, id)) then
+            call emit_latex_derivative(b, a, id, symbol_names, symbol_values)
+            return
+        end if
         if (name == "partial" .and. a%nargs_of(id) == 2) then
             call b%append("\partial_{")
             call emit_latex(b, a, a%arg_of(id, 2), PREC_ADD, symbol_names, &
@@ -2739,6 +2797,47 @@ contains
         end do
         call b%append("\right)}")
     end subroutine emit_latex_function
+
+    !> d/dx f(x), d^2/dx^2 f(x) and the partials of a function of several
+    !> variables, as SymPy's latex() writes them.
+    recursive subroutine emit_latex_derivative(b, a, id, symbol_names, symbol_values)
+        type(strbuf_t), intent(inout) :: b
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        type(str_t), intent(in) :: symbol_names(:), symbol_values(:)
+        integer :: order, m, k, j, index, repeat
+        character(:), allocatable :: symbol
+
+        if (.not. derivative_order(chars(a%name_of(id)), order)) return
+        m = a%nargs_of(id) - 1 - order
+        symbol = "d"
+        if (m > 1) symbol = "\partial"
+        call b%append("\frac{"//symbol)
+        if (order > 1) call b%append("^{"//chars(str(order))//"}")
+        call b%append("}{")
+        k = 1
+        do while (k <= order)
+            index = int(a%num_of(a%arg_of(id, 1 + k)))
+            repeat = 1
+            do j = k + 1, order
+                if (int(a%num_of(a%arg_of(id, 1 + j))) /= index) exit
+                repeat = repeat + 1
+            end do
+            if (k > 1) call b%append(" ")
+            call b%append(symbol//" ")
+            call emit_latex(b, a, a%arg_of(id, 1 + order + index), PREC_ATOM, &
+                symbol_names, symbol_values)
+            if (repeat > 1) call b%append("^{"//chars(str(repeat))//"}")
+            k = k + repeat
+        end do
+        call b%append("} "//chars(a%name_of(a%arg_of(id, 1)))//"{\left(")
+        do k = 1, m
+            if (k > 1) call b%append(", ")
+            call emit_latex(b, a, a%arg_of(id, 1 + order + k), PREC_ADD, &
+                symbol_names, symbol_values)
+        end do
+        call b%append(" \right)}")
+    end subroutine emit_latex_derivative
 
     function latex_function_name(name) result(rendered)
         character(*), intent(in) :: name

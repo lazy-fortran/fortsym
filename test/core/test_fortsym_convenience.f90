@@ -12,7 +12,7 @@ program test_fortsym_convenience
     type(assumption_context_t) :: rational_context
     type(assumption_context_t) :: relation_context
     type(assumption_context_t) :: foreign_context
-    type(expr_t) :: x, mu, sigma, best, xi, literal
+    type(expr_t) :: x, mu, sigma, best, xi, literal, unknown
     integer(int64) :: clock_start, clock_end, clock_rate
     type(expr_t) :: bulk_mu, bulk_sigma, bulk_best, bulk_xi
     type(expr_t) :: explicit_mu, explicit_sigma, explicit_best, explicit_xi
@@ -196,6 +196,33 @@ program test_fortsym_convenience
         good .and. value == exp(mu), failures)
     value = simplify(exp(mu)*exp(-mu), ok=good)
     call check("exp(x)*exp(-x) simplifies to 1", good .and. value == num(1), failures)
+    unknown = func("f", [mu])
+    roots = dsolve(diff(unknown, mu, 2) + unknown, unknown, mu, ok=good)
+    call check("dsolve gives the cos/sin basis of f'' + f = 0", good .and. &
+        size(roots) == 1, failures)
+    if (good) call check("solution of f'' + f = 0", roots(1) == &
+        sym("C1")*cos(mu) + sym("C2")*sin(mu), failures)
+    roots = dsolve(diff(unknown, mu, 2) + unknown, unknown, mu, num(0), &
+        [num(0), num(1)], ok=good)
+    call check("dsolve fixes the constants by initial values", good .and. &
+        size(roots) == 1, failures)
+    if (good) call check("f'' + f = 0, f(0) = 0, f'(0) = 1 gives sin", &
+        roots(1) == sin(mu), failures)
+    roots = dsolve(equal(diff(unknown, mu), unknown**2), unknown, mu, ok=good)
+    call check("dsolve separates f' = f**2", good .and. size(roots) == 1, failures)
+    if (good) call check("solution of f' = f**2", &
+        roots(1) == -1/(sym("C1") + mu), failures)
+    roots = dsolve(diff(unknown, mu, 2) - 2*diff(unknown, mu) + unknown, unknown, mu, &
+        ok=good)
+    call check("dsolve handles a repeated characteristic root", good .and. &
+        size(roots) == 1, failures)
+    roots = dsolve(diff(unknown, mu, 2) + unknown - mu, unknown, mu, ok=good)
+    call check("dsolve adds a particular solution by variation of parameters", &
+        good .and. size(roots) == 1, failures)
+    if (good) call check("solution of f'' + f = x", roots(1) == &
+        mu + sym("C1")*cos(mu) + sym("C2")*sin(mu), failures)
+    value = factorial(num(5))
+    call check("factorial evaluates integers", value == num(120), failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &

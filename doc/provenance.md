@@ -55,6 +55,7 @@ polynomial under a root (Apostol, *Calculus* Vol. 1, §7.12-7.16). No external
 implementation or tests were adapted. Its oracles are the values SymPy 1.14
 returns for the same limits, such as `(1 + 1/x)**x` → `e` and
 `sqrt(x**2 + x) - x` → `1/2`, checked by hand.
+
 `src/algebra/fortsym_infinite_sums.f90` is an original implementation of
 classical series rules: the geometric series, the exponential series, the
 telescoping of partial fractions c/(k + b) whose shifts differ by integers,
@@ -70,6 +71,15 @@ principal inverse of exp, log, sqrt, constant powers and the trigonometric
 functions, returning both principal solutions of sin and cos as SymPy's solve()
 does. No external implementation or tests were adapted. Its oracles are the
 roots SymPy 1.14 returns for the same equations and substitution of every root.
+
+`src/calculus/fortsym_dsolve.f90` is an original implementation of the
+classical solution methods for ordinary differential equations: the
+characteristic polynomial for linear equations with constant coefficients,
+the integrating factor, variation of parameters with the Wronskian, and
+separation of variables (Boyce & DiPrima, *Elementary Differential Equations*,
+§§ 2.1-2.2, 3.1-3.6, 4.2-4.4). No external implementation or tests were
+adapted. Every solution is substituted back into the equation; the oracles are
+the solutions SymPy 1.14's dsolve returns for the same equations.
 
 The Gaussian-rational Wolfram serialization is an original composition of the
 existing FLINT component bridge and exact rational arithmetic: a linear minimal

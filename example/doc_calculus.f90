@@ -1,7 +1,7 @@
 program doc_calculus
     use fortsym
     implicit none
-    type(expr_t) :: x, k, n
+    type(expr_t) :: x, k, n, f
 
     call symbols("x k n", x, k, n)
     print '(a, dt)', "diff(x**4*sin(x), x)          = ", diff(x**4*sin(x), x)
@@ -22,4 +22,10 @@ program doc_calculus
         summation(x**k/gamma(k + 1), k, num(0), oo_expr())
     print '(a, dt)', "summation(1/k, k, 1, oo)      = ", summation(1/k, k, num(1), oo_expr())
     print '(a, dt)', "product(k, k, 1, 6)           = ", product(k, k, num(1), num(6))
+    f = func("f", [x])
+    print '(a, *(dt))', "dsolve(f'' + f = 0, f, x)     = ", dsolve(diff(f, x, 2) + f, f, x)
+    print '(a, *(dt))', "dsolve(f' = f**2, f, x)       = ", &
+        dsolve(equal(diff(f, x), f**2), f, x)
+    print '(a, *(dt))', "f'' + f = 0, f(0)=0, f'(0)=1  : f = ", &
+        dsolve(diff(f, x, 2) + f, f, x, num(0), [num(0), num(1)])
 end program doc_calculus
