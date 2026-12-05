@@ -216,6 +216,8 @@ contains
         call check_against_quadrature("int (x + 1)*sin(x) dx", (x + 1)*sin(x), &
             0.2_dp, 1.2_dp)
         call check_against_quadrature("int x*log(x) dx", x*log(x), 0.2_dp, 1.2_dp)
+        call check_against_quadrature("int sin(x)/exp(-x) dx", sin(x)/exp(-x), &
+            0.2_dp, 1.2_dp)
         call check_against_quadrature("int cos(x) dx", cos(x), 0.2_dp, 1.2_dp)
         call check_against_quadrature("int tan(x) dx", tan(x), 0.1_dp, 1.0_dp)
         call check_against_quadrature("int exp(x) dx", exp(x), -0.5_dp, 0.9_dp)
