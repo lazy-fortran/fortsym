@@ -4726,7 +4726,7 @@ contains
                 call refuse(ok, message, "Factor takes one argument")
                 return
             end if
-            call poly_factor(s%a, e%arg(1), out, ok, why)
+            call poly_factor(s%a, e%arg(1), out, ok, why, primitive=.true.)
 
         case ("Apart")
             if (e%nargs() < 1 .or. e%nargs() > 2) then
