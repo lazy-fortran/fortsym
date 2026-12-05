@@ -81,6 +81,15 @@ separation of variables (Boyce & DiPrima, *Elementary Differential Equations*,
 adapted. Every solution is substituted back into the equation; the oracles are
 the solutions SymPy 1.14's dsolve returns for the same equations.
 
+`src/algebra/fortsym_gruntz.f90` is an original implementation of Gruntz's
+algorithm for limits of exp-log functions at infinity (Gruntz, *On computing
+limits in a symbolic manipulation system*, PhD thesis, ETH Zürich, 1996,
+chapter 3): most rapidly varying sets, the move one level up, the rewrite in
+w = exp(g) and the leading term of a truncated generalised power series with
+its order bound. No external implementation or tests were adapted. Its oracles
+are the values SymPy 1.14's gruntz() returns for the expressions of its
+test_gruntz.py.
+
 The Gaussian-rational Wolfram serialization is an original composition of the
 existing FLINT component bridge and exact rational arithmetic: a linear minimal
 polynomial `c0 + c1*x` proves `x = -c0/c1`. No approximate root or foreign root

@@ -34,6 +34,7 @@ module fortsym_limit_rules
         AT_FINITE, AT_PLUS_INF, AT_MINUS_INF, FROM_ABOVE, FROM_BELOW, TWO_SIDED
     use fortsym_engine, only: engine_result_t
     use fortsym_engine_native, only: native_engine_t, make_native_engine
+    use fortsym_gruntz, only: gruntz_limit
     implicit none
     private
 
@@ -112,6 +113,12 @@ contains
         r = limit_of(f_in%a, f_in, st%t, plus_infinity(), TWO_SIDED, ok, why)
         if (ok) return
         direct = why
+        ! Gruntz's algorithm decides every limit of an exp-log function; the
+        ! rules below remain for what it refuses, such as bounded oscillation.
+        if (depth == 0) then
+            r = gruntz_limit(st%positive_t, f_in, st%t, ok, why)
+            if (ok) return
+        end if
         if (depth > max_depth) then
             why = "the rules recurse deeper than allowed"
             return
