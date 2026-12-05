@@ -3496,6 +3496,11 @@ contains
             out = nan_node(a)
             return
         end if
+        ! exp(u)**n = exp(n*u) for integer n, as SymPy writes it.
+        if (den == 1_int64 .and. is_exp_node(a, base)) then
+            out = a%func("exp", [simplify_mul(a, [exponent_id, a%arg_of(base, 1)])])
+            return
+        end if
         call simplify_domain_power(a, base, exponent, den, out, power_ok)
         if (power_ok) return
         if (den /= 1_int64) then

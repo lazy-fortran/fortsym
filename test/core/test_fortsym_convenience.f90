@@ -224,6 +224,9 @@ program test_fortsym_convenience
     value = factorial(num(5))
     call check("factorial evaluates integers", value == num(120), failures)
     call check("use fortsym leaves the intrinsic dim", dim(5, 3) == 2, failures)
+    value = simplify(exp(mu)**2, ok=good)
+    call check("simplify writes exp(x)**2 as exp(2*x)", good .and. value == exp(2*mu), &
+        failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &
