@@ -17,5 +17,8 @@ in which x appears in one term of exp, log, sqrt, a constant power, sin, cos
 or tan, with the principal solutions SymPy returns. A*x + B*exp(C*x) + D = 0
 and x*exp(C*x) = r are solved by the Lambert W function, `lambertw(x)`. Every root is substituted
 back and verified. `linsolve(a, b)` solves the linear system a u = b with an
-exact rational matrix `a`. Both stop with the reason when they cannot solve,
-unless `ok` and `message` are passed.
+exact rational matrix `a`. `solve_system(equations, variables)` returns all
+solutions of a polynomial system with rational coefficients as an array
+`s(solution, variable)`, from a lexicographic Groebner basis; a system with
+infinitely many solutions is refused. All three stop with the reason when they
+cannot solve, unless `ok` and `message` are passed.

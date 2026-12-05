@@ -35,6 +35,7 @@ module fortsym
         calculate_series_coeff
     use fortsym_solve_adapter, only: calculate_solve
     use fortsym_linsolve_adapter, only: calculate_linsolve
+    use fortsym_polysystem, only: solve_polynomial_system
     use fortsym_matrix_adapter, only: calculate_matrix_det, calculate_matrix_rank, &
         calculate_matrix_inverse, calculate_matrix_null_space, calculate_matrix_rref, &
         calculate_matrix_multiply, calculate_matrix_minor
@@ -287,7 +288,7 @@ module fortsym
     public :: context_t, current_arena
     public :: subs, diff, integrate, limit, summation, product, simplify, refine, &
         expand, factor, cancel, apart, together, collect, &
-        series, series_coeff, solve, linsolve, det, minor, rank, inv, &
+        series, series_coeff, solve, solve_system, linsolve, det, minor, rank, inv, &
         nullspace, rref, matmul, evalf, latex, operation_count, free_symbols, &
         charpoly, eigenvals, eigenvects, diagonalize, jordan_form, lu, qr, cholesky, &
         dsolve, factorial
@@ -1563,6 +1564,30 @@ contains
 
     !> The distinct verified roots of `equation` in `variable`. A bare
     !> expression is a residual, `equal(lhs, rhs)` is lhs - rhs.
+    !> All solutions of a system of polynomial equations in the variables, as
+    !> solutions(s, j) = value of variables(j) in solution s, from a
+    !> lexicographic Groebner basis. Systems with infinitely many solutions
+    !> and equations that are not polynomial in the variables are refused.
+    function solve_system(equations, variables, ok, message) result(solutions)
+        type(expr_t), intent(in) :: equations(:), variables(:)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t), allocatable :: solutions(:, :)
+        logical :: good
+        character(:), allocatable :: why
+        integer :: i
+
+        do i = 1, size(equations)
+            call require_pair("solve_system", equations(i), variables(1))
+        end do
+        call solve_polynomial_system(equations, variables, solutions, good, why)
+        call settle("solve_system", good, why, ok, message)
+        if (.not. good) then
+            if (allocated(solutions)) deallocate (solutions)
+            allocate (solutions(0, size(variables)))
+        end if
+    end function solve_system
+
     function solve(equation, variable, ok, message) result(roots)
         type(expr_t), intent(in) :: equation, variable
         logical, intent(out), optional :: ok

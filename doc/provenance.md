@@ -103,6 +103,17 @@ polynomial equation and the antidifference. No external implementation or
 tests were adapted. Its oracles are loops over the terms and the values SymPy
 1.14's summation returns.
 
+`src/capi/fsym_groebner.cpp` passes polynomials over Q, with their
+denominators cleared, to FLINT's `fmpz_mpoly_buchberger_naive_with_limits` and
+`fmpz_mpoly_vec_autoreduction_groebner` (FLINT 3.6.0, LGPL-3.0-or-later,
+shared linking as `LEGAL.md` requires) and returns the reduced Groebner basis
+in lexicographic order. No FLINT source is copied.
+`src/algebra/fortsym_polysystem.f90` is an original implementation of the
+triangular back-substitution through a lexicographic Groebner basis (Cox,
+Little and O'Shea, *Ideals, Varieties, and Algorithms*, 4th ed., 2015,
+chapter 3). No external implementation or tests were adapted. The oracles are
+the solution sets SymPy 1.14's solve returns for the same systems.
+
 `src/algebra/fortsym_eigen.f90` is an original implementation of textbook
 exact linear algebra: Gauss-Jordan elimination whose pivots are proved nonzero,
 the characteristic polynomial by Faddeev-LeVerrier, eigenvectors as null spaces,
