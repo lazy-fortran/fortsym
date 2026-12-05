@@ -25,7 +25,7 @@ module fortsym_rewrite_check
     implicit none
     private
 
-    public :: check_rewrite, check_statements
+    public :: check_rewrite, check_rewrites, check_statements
 
     integer, parameter :: qp = real128
     integer, parameter :: N_POINTS = 3
@@ -63,26 +63,54 @@ contains
         character(*), intent(in) :: output
         logical, intent(out) :: ok
         character(:), allocatable, intent(out) :: message
+
+        call check_rewrites([before], [after], [str(output)], ok, message)
+    end subroutine check_rewrite
+
+    !> `check_rewrite` for every output of a kernel. The outputs share their
+    !> arenas, so one table of node values per arena and point serves all.
+    subroutine check_rewrites(before, after, outputs, ok, message)
+        type(expr_t), intent(in) :: before(:), after(:)
+        type(str_t), intent(in) :: outputs(:)
+        logical, intent(out) :: ok
+        character(:), allocatable, intent(out) :: message
         type(probe_t), allocatable :: memo_b(:), memo_a(:)
         type(probe_t) :: pb, pa
         type(env_t) :: none
-        integer :: point
+        integer :: point, k
 
         ok = .true.
         message = ""
+        if (size(before) == 0) return
         do point = 1, N_POINTS
-            allocate (memo_b(before%a%size()), memo_a(after%a%size()))
-            pb = probe(before%a, before%id, point, memo_b, none)
-            pa = probe(after%a, after%id, point, memo_a, none)
+            do k = 1, size(before)
+                call table_for(before(k), before(1), memo_b)
+                call table_for(after(k), after(1), memo_a)
+                pb = probe(before(k)%a, before(k)%id, point, memo_b, none)
+                pa = probe(after(k)%a, after(k)%id, point, memo_a, none)
+                if (.not. agree(pb, pa, .true.)) then
+                    message = "kernel emitter: rewriting changed the value of output "// &
+                        difference(chars(outputs(k)), point, pb, pa)
+                    ok = .false.
+                    return
+                end if
+            end do
             deallocate (memo_b, memo_a)
-            if (.not. agree(pb, pa, .true.)) then
-                message = "kernel emitter: rewriting changed the value of output "// &
-                    difference(output, point, pb, pa)
-                ok = .false.
-                return
-            end if
         end do
-    end subroutine check_rewrite
+    end subroutine check_rewrites
+
+    !> A table of node values for `e`, kept while `e` lies in the arena of
+    !> `first` and the table is still that arena's.
+    subroutine table_for(e, first, memo)
+        type(expr_t), intent(in) :: e, first
+        type(probe_t), allocatable, intent(inout) :: memo(:)
+
+        if (allocated(memo)) then
+            if (associated(e%a, first%a) .and. size(memo) == e%a%size()) return
+            deallocate (memo)
+        end if
+        allocate (memo(e%a%size()))
+    end subroutine table_for
 
     !> Whether the printed `statements` give each output `targets(k)` the
     !> value of `roots(k)`, the expression before any rewrite. Inputs renamed
@@ -101,8 +129,8 @@ contains
         type(str_t), allocatable :: lhs(:), rhs(:)
         type(probe_t), allocatable :: memo(:), memo_b(:)
         type(probe_t) :: pb
-        integer, allocatable :: rhs_id(:), lhs_id(:), const_id(:), target_of(:)
-        integer :: n, i, j, k, point
+        integer, allocatable :: rhs_id(:), lhs_id(:), const_id(:), target_id(:), target_of(:)
+        integer :: n, i, k, point
         logical :: parsed, shared
         character(:), allocatable :: parse_message
 
@@ -118,35 +146,34 @@ contains
             if (.not. parsed) return
             rhs_id(i) = e%id
         end do
-        do i = 1, n
-            do j = 1, i - 1
-                if (chars(lhs(i)) == chars(lhs(j))) return
-            end do
-            lhs_id(i) = a%sym(chars(lhs(i)))
-        end do
-        do k = 1, size(roots)
-            target_of(k) = 0
-            do i = 1, n
-                if (chars(lhs(i)) == chars(targets(k))) target_of(k) = i
-            end do
-            if (target_of(k) == 0) return
-        end do
-        env%active = .true.
-        env%from = from
-        env%to = to
+        ! Interned names make a repeated assignment and an output's statement
+        ! a table lookup by symbol node.
         allocate (const_id(n), source=0)
         do i = 1, n
+            lhs_id(i) = a%sym(chars(lhs(i)))
             select case (chars(lhs(i)))
             case ("e", "i", "pi", "oo", "zoo", "nan")
                 const_id(i) = a%const(chars(lhs(i)))
             end select
         end do
+        allocate (target_id(size(roots)))
+        do k = 1, size(roots)
+            target_id(k) = a%sym(chars(targets(k)))
+        end do
         allocate (env%def(a%size()), source=0)
         allocate (env%val(n))
         do i = 1, n
+            if (env%def(lhs_id(i)) /= 0) return
             env%def(lhs_id(i)) = i
             if (const_id(i) > 0) env%def(const_id(i)) = i
         end do
+        do k = 1, size(roots)
+            target_of(k) = env%def(target_id(k))
+            if (target_of(k) == 0) return
+        end do
+        env%active = .true.
+        env%from = from
+        env%to = to
         shared = .true.
         do k = 2, size(roots)
             if (.not. associated(roots(k)%a, roots(1)%a)) shared = .false.
@@ -222,9 +249,13 @@ contains
         type(str_t), allocatable, intent(out) :: lhs(:), rhs(:)
         integer, intent(out) :: n
         character(:), allocatable :: line, statement
-        integer :: start, stop_at, eq
+        integer :: start, stop_at, eq, lines
 
-        allocate (lhs(0), rhs(0))
+        lines = 1
+        do start = 1, len(text)
+            if (text(start:start) == new_line("a")) lines = lines + 1
+        end do
+        allocate (lhs(lines), rhs(lines))
         n = 0
         statement = ""
         start = 1
@@ -246,12 +277,14 @@ contains
             statement = statement//line
             eq = index(statement, " = ")
             if (eq > 1) then
-                lhs = [lhs, str(trim(statement(:eq - 1)))]
-                rhs = [rhs, str(statement(eq + 3:))]
                 n = n + 1
+                lhs(n) = str(trim(statement(:eq - 1)))
+                rhs(n) = str(statement(eq + 3:))
             end if
             statement = ""
         end do
+        lhs = lhs(:n)
+        rhs = rhs(:n)
     end subroutine split_statements
 
     !> The value of a symbol at a probe point, from its name alone so that

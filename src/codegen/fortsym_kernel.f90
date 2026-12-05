@@ -20,7 +20,7 @@ module fortsym_kernel
     use fortsym_expr, only: expr_t, operator(**)
     use fortsym_diff, only: tidy_numbers
     use fortsym_chain, only: fold_numbers
-    use fortsym_rewrite_check, only: check_rewrite, check_statements
+    use fortsym_rewrite_check, only: check_rewrites, check_statements
     use fortsym_eval, only: binding_t, eval_expr
     use fortsym_exact, only: exact_to_real
     use fortsym_dialect, only: dialect_t, dialect, DIA_FORTRAN, fn_spelling, &
@@ -1736,7 +1736,7 @@ contains
         type(str_t), allocatable :: original_names(:), emitted_names(:), check_names(:)
         logical, allocatable :: changed_names(:)
         logical :: valid, emit_openmp, emit_openacc
-        character(:), allocatable :: diagnostic, array_name
+        character(:), allocatable :: diagnostic, array_name, statements, kind_alias
         integer :: k, j
         type(kernel_spec_t) :: spec
 
@@ -1894,8 +1894,20 @@ contains
             end do
         end if
 
+        ! The statements are printed once, and the check reads the same text
+        ! that the kernel contains.
+        if (mapped_spec%mode == KERNEL_SNIPPET) then
+            statements = chars(emit_statements(mapped_roots, mapped_spec, res, &
+                prechecked=.true.))
+        else
+            kind_alias = "dp"
+            if (mapped_spec%precision == PRECISION_REAL64) &
+                kind_alias = real64_kind_alias(mapped_spec, res)
+            statements = chars(emit_statements(mapped_roots, mapped_spec, res, &
+                prechecked=.true., real64_alias=kind_alias))
+        end if
         if (statements_checkable(mapped_spec)) then
-            call check_printed(roots, mapped_roots, mapped_spec, res, original_names, &
+            call check_printed(roots, mapped_spec, statements, original_names, &
                 emitted_names, changed_names, valid, diagnostic)
             if (.not. valid) then
                 if (.not. present(ok)) error stop "emit_kernel refused " // &
@@ -1912,8 +1924,7 @@ contains
         if (mapped_spec%mode == KERNEL_SNIPPET) then
             ! Bare statements over host-scope names. No header, no declarations:
             ! the including scope owns them.
-            call b%append(chars(emit_statements(mapped_roots, mapped_spec, res, &
-                prechecked=.true.)))
+            call b%append(statements)
             s = b%to_str()
             return
         end if
@@ -1933,7 +1944,7 @@ contains
             call b%newline()
             call b%newline()
             call append_subroutine(body, mapped_roots, mapped_spec, res, &
-                emit_openmp, emit_openacc)
+                emit_openmp, emit_openacc, statements)
             call append_indented(b, chars(body%to_str()))
             call b%newline()
             call b%append("end module ")
@@ -1941,7 +1952,7 @@ contains
             call b%newline()
         else
             call append_subroutine(b, mapped_roots, mapped_spec, res, &
-                emit_openmp, emit_openacc)
+                emit_openmp, emit_openacc, statements)
         end if
 
         s = b%to_str()
@@ -2352,11 +2363,11 @@ contains
 
     !> Read the printed statements back and compare each output with its
     !> expression before the rewrites.
-    subroutine check_printed(roots, mapped_roots, spec, res, original_names, &
+    subroutine check_printed(roots, spec, statements, original_names, &
             emitted_names, changed_names, ok, message)
-        type(expr_t), intent(in) :: roots(:), mapped_roots(:)
+        type(expr_t), intent(in) :: roots(:)
         type(kernel_spec_t), intent(in) :: spec
-        type(cse_result_t), intent(in) :: res
+        character(*), intent(in) :: statements
         type(str_t), intent(in) :: original_names(:), emitted_names(:)
         logical, intent(in) :: changed_names(:)
         logical, intent(out) :: ok
@@ -2368,9 +2379,9 @@ contains
         else
             targets = spec%outputs
         end if
-        call check_statements(roots, targets, chars(emit_statements(mapped_roots, &
-            spec, res, prechecked=.true.)), pack(emitted_names, changed_names), &
-            pack(original_names, changed_names), ok, message)
+        call check_statements(roots, targets, statements, &
+            pack(emitted_names, changed_names), pack(original_names, changed_names), &
+            ok, message)
     end subroutine check_printed
 
     subroutine prepare_fortran_kernel(roots, spec, mapped_arena, mapped_roots, &
@@ -2443,12 +2454,12 @@ contains
                     mapped_roots(k) = fast_form(mapped_roots(k), &
                         mapped_spec%constant_ids, mapped_spec%constant_stems)
                 end if
-                if (spec%check_rewrites) then
-                    call check_rewrite(roots(k), mapped_roots(k), output_label(spec, k), &
-                        same, message)
-                    if (.not. same) return
-                end if
             end do
+            if (spec%check_rewrites) then
+                call check_rewrites(roots, mapped_roots, &
+                    [(str(output_label(spec, k)), k=1, size(roots))], same, message)
+                if (.not. same) return
+            end if
             allocate (visited(mapped_arena%n_nodes), source=.false.)
             if (has_locals(spec)) then
                 call map_local_roots(roots, spec, mapped_spec, mapped_arena, &
@@ -3121,12 +3132,14 @@ contains
         if (len(name) == 0) name = "t"
     end function temporary_array_name
 
-    subroutine append_subroutine(b, roots, spec, res, emit_openmp, emit_openacc)
+    subroutine append_subroutine(b, roots, spec, res, emit_openmp, emit_openacc, &
+            statements)
         type(strbuf_t), intent(inout) :: b
         type(expr_t), intent(in) :: roots(:)
         type(kernel_spec_t), intent(in) :: spec
         type(cse_result_t), intent(in) :: res
         logical, intent(in) :: emit_openmp, emit_openacc
+        character(*), intent(in), optional :: statements
         type(strbuf_t) :: header
         character(:), allocatable :: scalar_type, input_type, output_type
         character(:), allocatable :: temporary_type
@@ -3253,8 +3266,12 @@ contains
         end if
 
         call b%newline()
-        call b%append(chars(emit_statements(roots, spec, res, &
-            prechecked=.true., real64_alias=kind_alias)))
+        if (present(statements)) then
+            call b%append(statements)
+        else
+            call b%append(chars(emit_statements(roots, spec, res, &
+                prechecked=.true., real64_alias=kind_alias)))
+        end if
         call b%newline()
         call b%append("end subroutine ")
         call b%append(chars(spec%name))
