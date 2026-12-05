@@ -5,6 +5,7 @@ add_library(fortsym SHARED)
 target_sources(fortsym PRIVATE
     # C ABI over SymEngine
     capi/fsym_factor.cpp
+    capi/fsym_groebner.cpp
     capi/fsym_shim.cpp
     capi/fsym_yacas.cpp
     capi/fortsym_capi.f90
@@ -55,6 +56,7 @@ target_sources(fortsym PRIVATE
     algebra/fortsym_defint.f90
     algebra/fortsym_eigen.f90
     algebra/fortsym_gosper.f90
+    algebra/fortsym_polysystem.f90
     algebra/fortsym_integrate.f90
     algebra/fortsym_integrate_adapter.f90
     algebra/fortsym_inequality.f90
