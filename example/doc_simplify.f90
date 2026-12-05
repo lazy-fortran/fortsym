@@ -5,7 +5,9 @@ program doc_simplify
     type(assumption_context_t) :: positive_x
 
     call symbols("x y a b", x, y, a, b)
-    print '(a, dt)', "simplify(sin(x)**2 + cos(x)**2) = ", simplify(sin(x)**2 + cos(x)**2)
+    print '(a, dt)', "simplify(sin(x)**2 + cos(x)**2)   = ", simplify(sin(x)**2 + cos(x)**2)
+    print '(a, dt)', "simplify(2*sin(x)**2 + cos(x)**2) = ", simplify(2*sin(x)**2 + cos(x)**2)
+    print '(a, dt)', "simplify(tan(x)*cos(x))           = ", simplify(tan(x)*cos(x))
     print '(a, dt)', "expand((x + 1)**3)              = ", expand((x + 1)**3)
     print '(a, dt)', "factor(x**3 - x)                = ", factor(x**3 - x)
     print '(a, dt)', "collect(a*x + b*x + a*x**2, x)  = ", collect(a*x + b*x + a*x**2, x)
