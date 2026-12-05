@@ -13,6 +13,8 @@ program doc_calculus
     print '(a, dt)', "limit(sin(x)/x, x, 0)         = ", limit(sin(x)/x, x, num(0))
     print '(a, dt)', "limit((2*x**2 + 1)/x**2, x, oo) = ", &
         limit((2*x**2 + 1)/x**2, x, oo_expr())
+    print '(a, dt)', "limit(1/x, x, 0, ""-"")         = ", limit(1/x, x, num(0), "-")
+    print '(a, dt)', "limit((1 + 1/x)**x, x, oo)    = ", limit((1 + 1/x)**x, x, oo_expr())
     print '(a, dt)', "series(exp(x), x, 0, 4)       = ", series(exp(x), x, num(0), 4)
     print '(a, dt)', "summation(k**2, k, 1, n)      = ", factor(summation(k**2, k, num(1), n))
     print '(a, dt)', "product(k, k, 1, 6)           = ", product(k, k, num(1), num(6))

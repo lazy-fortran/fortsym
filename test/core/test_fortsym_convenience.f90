@@ -148,6 +148,21 @@ program test_fortsym_convenience
     call system_clock(clock_end)
     call check("simplify skips the trigonometric forms of a large expansion", &
         good .and. real(clock_end - clock_start)/real(clock_rate) < 1.0, failures)
+    value = limit(1/mu, mu, num(0), "-", ok=good)
+    call check("limit of a pole from below", good .and. value == -oo_expr(), failures)
+    value = limit(1/mu, mu, num(0), ok=good)
+    call check("two-sided limit refused where the one-sided limits differ", &
+        .not. good, failures)
+    value = limit(mu*log(mu), mu, num(0), "+", ok=good)
+    call check("limit of x*log(x) from above", good .and. value == num(0), failures)
+    value = limit((1 + 1/mu)**mu, mu, oo_expr(), ok=good)
+    call check("limit of (1 + 1/x)**x is e", good .and. value == e_expr(default_storage), failures)
+    value = limit(sqrt(mu**2 + mu) - mu, mu, oo_expr(), ok=good)
+    call check("limit of sqrt(x**2 + x) - x is 1/2", good .and. value == rat(1, 2), &
+        failures)
+    value = limit(tan(mu), mu, pi_expr(default_storage)/2, "-", ok=good)
+    call check("limit of tan at its pole from below", good .and. value == oo_expr(), &
+        failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &
