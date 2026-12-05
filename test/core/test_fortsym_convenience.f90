@@ -21,7 +21,8 @@ program test_fortsym_convenience
     type(expr_t) :: series_value, series_expected, series_coefficient
     type(expr_t) :: huge_integer, exact_fraction, relation
     type(expr_t) :: substitution_old(2), substitution_new(2)
-    type(expr_t) :: free_expression
+    type(expr_t) :: free_expression, pair(2), mapped(2)
+    character(80) :: printed
     type(expr_t), allocatable :: roots(:)
     type(expr_t) :: linear_matrix(2, 2), linear_right_hand_side(2)
     type(expr_t), allocatable :: linear_values(:)
@@ -103,6 +104,14 @@ program test_fortsym_convenience
     sine = sin(mu)
     call check("facade uses the intrinsic spelling for expression functions", &
         chars(print_expr(sine)) == "sin(mu)", failures)
+    pair = [mu, sigma]
+    mapped = 2*sin(pair)**2 + pair/sigma - 1
+    call check("operators and functions act elementwise on arrays", &
+        mapped(1) == 2*sin(mu)**2 + mu/sigma - 1 .and. &
+        mapped(2) == 2*sin(sigma)**2 + sigma/sigma - 1, failures)
+    write (printed, '(dt)') sine + mu
+    call check("formatted output prints the expression", &
+        trim(printed) == chars(print_expr(sine + mu)), failures)
     result = subs(mu + sigma, mu, sigma)
     substituted = result%value
     call check("facade exposes structural substitution", &

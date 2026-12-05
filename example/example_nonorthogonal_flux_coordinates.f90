@@ -79,7 +79,7 @@ program example_nonorthogonal_flux_coordinates
     flux_form = magnetic_chart_flux_form(magnetic_owner)
     volume_value = volume_form(chart)
     flux_from_b = b_flux_form(chart, b)
-    closed_form = d(chart, flux_form)
+    closed_form = exterior_diff(chart, flux_form)
     call assert_zero(form_component(volume_value, 7) - 1, &
         "oriented volume form")
     call assert_zero(form_component(flux_form, 5) - 1, &
