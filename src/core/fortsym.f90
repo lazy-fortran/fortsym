@@ -1420,6 +1420,10 @@ contains
         value = checked("product", value, good, reason(why), ok, message)
     end function product_expr
 
+    !> The native simplification: like terms collected, rational functions
+    !> cancelled, trigonometric squares and gamma ratios reduced. With
+    !> assumptions, facts about the symbols refine the result; condition
+    !> names a requirement the result depends on.
     function simplify(expression, assumptions, ok, message, condition) result(value)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
@@ -1431,6 +1435,8 @@ contains
             message, condition)
     end function simplify
 
+    !> expression rewritten with the facts in assumptions, such as
+    !> abs(x*y) = x*y and sqrt(x**2) = x for positive x and y.
     function refine(expression, assumptions, ok, message) result(value)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
@@ -1765,6 +1771,7 @@ contains
         end if
     end function linsolve
 
+    !> The real part, re(x + i*y) = x for real x and y.
     function re_part(expression, assumptions, ok, message) result(value)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
@@ -1775,6 +1782,7 @@ contains
         value = value_of("re_part", re_part_result(expression, assumptions), ok, message)
     end function re_part
 
+    !> The imaginary part, im(x + i*y) = y for real x and y.
     function im_part(expression, assumptions, ok, message) result(value)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
@@ -1785,6 +1793,7 @@ contains
         value = value_of("im_part", im_part_result(expression, assumptions), ok, message)
     end function im_part
 
+    !> The complex conjugate, x - i*y for real x and y.
     function conjugate(expression, assumptions, ok, message) result(value)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
@@ -1796,6 +1805,7 @@ contains
             message)
     end function conjugate
 
+    !> The principal argument in (-pi, pi].
     function arg_of(expression, assumptions, ok, message) result(value)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
@@ -1806,6 +1816,7 @@ contains
         value = value_of("arg_of", arg_of_result(expression, assumptions), ok, message)
     end function arg_of
 
+    !> The modulus, sqrt(x**2 + y**2) for x + i*y with real x and y.
     function abs_of(expression, assumptions, ok, message) result(value)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
@@ -1816,6 +1827,7 @@ contains
         value = value_of("abs_of", abs_of_result(expression, assumptions), ok, message)
     end function abs_of
 
+    !> expression written as re + i*im with real re and im.
     function complex_expand(expression, assumptions, ok, message) result(value)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
