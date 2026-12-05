@@ -405,8 +405,9 @@ contains
                 power = factor%arg(2)
                 if (power%kind() /= NK_INT) return
                 m = int(power%int_value())
-                if (m < 1) return
                 base = factor%arg(1)
+                ! exp(u)**m = exp(m*u) for every integer m, 1/exp(-x) included.
+                if (m < 1 .and. .not. is_exp(base)) return
             end if
             if (base == v) then
                 n = n + m
@@ -590,6 +591,13 @@ contains
         if (.not. found) return
         f = simplified(eng, q*logarithm - rest)
     end function polynomial_times_log
+
+    logical function is_exp(e) result(yes)
+        type(expr_t), intent(in) :: e
+        yes = .false.
+        if (e%kind() /= NK_FUNC .or. e%nargs() /= 1) return
+        yes = chars(e%name()) == "exp"
+    end function is_exp
 
     recursive logical function has_trig_or_exp(e, v) result(yes)
         type(expr_t), intent(in) :: e, v
