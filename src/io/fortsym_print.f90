@@ -766,7 +766,7 @@ contains
         integer,         intent(in)    :: ids(:)
         type(str_t),     intent(in)    :: names(:)
         type(kernel_binding_t), intent(in), optional :: bindings(:)
-        integer :: slot
+        integer :: slot, base, expo
 
         ! A node standing in for a temporary is emitted as its name, and its
         ! subtree is not walked -- that is the whole saving of CSE.
@@ -809,7 +809,13 @@ contains
         case (NK_MUL)
             call emit_product(b, a, id, d, context, ids, names, bindings)
         case (NK_POW)
-            call emit_power(b, a, id, d, context, ids, names, bindings)
+            ! For reading, a reciprocal is a quotient: 1/(2*x), not (2*x)**(-1).
+            if (d%id /= DIA_FORTRAN .and. is_reciprocal(a, id, base, expo)) then
+                call emit_product_factors(b, a, [id], d, context, ids, names, &
+                    negate=.false., bindings=bindings)
+            else
+                call emit_power(b, a, id, d, context, ids, names, bindings)
+            end if
         case (NK_FUNC)
             call emit_function(b, a, id, d, ids, names, bindings)
         case default
@@ -1426,6 +1432,7 @@ contains
         logical,         intent(in)    :: negate
         type(kernel_binding_t), intent(in), optional :: bindings(:)
         integer :: k, nnum, nden, base, expo, hoisted
+        integer(int64) :: coefficient_den
         logical :: wrap, first, negative, structural_sign, preserve_signs
         integer, allocatable :: numer(:), denom(:)
 
@@ -1455,6 +1462,22 @@ contains
                 numer(nnum) = factors(k)
             end if
         end do
+
+        ! For reading, the number goes first and a rational coefficient p/q
+        ! prints as p times the rest divided by q: 3*x/2, not x*3/2. Kernels
+        ! keep the canonical order.
+        coefficient_den = 1_int64
+        if (d%id /= DIA_FORTRAN) then
+            do k = 2, nnum
+                if (a%kind_of(numer(k)) == NK_INT .or. a%kind_of(numer(k)) == NK_RAT) then
+                    numer(1:k) = [numer(k), numer(1:k - 1)]
+                    exit
+                end if
+            end do
+            if (nnum > 1 .or. (nnum == 1 .and. nden > 0)) then
+                if (a%kind_of(numer(1)) == NK_RAT) coefficient_den = a%den_of(numer(1))
+            end if
+        end if
 
         ! A lone reciprocal temporary, or a power of it, prints as itself.
         if (hoisted > 0 .and. nnum == 1 .and. nden == 0 .and. .not. negate) then
@@ -1498,6 +1521,15 @@ contains
                     first = .false.
                     cycle
                 end if
+                if (k == 1 .and. coefficient_den /= 1_int64) then
+                    ! Only the numerator of the coefficient; its denominator
+                    ! follows the other factors.
+                    if (abs(a%num_of(numer(k))) /= 1_int64) then
+                        call b%append(chars(str(abs(a%num_of(numer(k))))))
+                        first = .false.
+                    end if
+                    cycle
+                end if
                 ! Without rational literals, x*1/10 is written x/10: the
                 ! same value without the multiplication.
                 if (.not. first .and. d%id == DIA_FORTRAN .and. &
@@ -1529,6 +1561,27 @@ contains
             end if
         end if
 
+        if (coefficient_den /= 1_int64 .and. nden > 0) then
+            ! One divisor: 1/(2*(x - 1)) rather than 1/2/(x - 1).
+            call b%append("/("//chars(str(coefficient_den)))
+            do k = 1, nden
+                call b%append("*")
+                if (is_reciprocal(a, denom(k), base, expo)) then
+                    if (expo == -1) then
+                        call emit(b, a, base, d, PREC_MUL, ids, names, bindings)
+                    else
+                        call emit_divisor(b, a, base, d, ids, names, bindings, &
+                            power_base=.true.)
+                        call b%append(chars(d%power))
+                        call b%append(chars(str(-expo)))
+                    end if
+                end if
+            end do
+            call b%append(")")
+            nden = 0
+        else if (coefficient_den /= 1_int64) then
+            call b%append("/"//chars(str(coefficient_den)))
+        end if
         do k = 1, nden
             call b%append("/")
             if (is_reciprocal(a, denom(k), base, expo)) then
