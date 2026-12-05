@@ -55,6 +55,14 @@ polynomial under a root (Apostol, *Calculus* Vol. 1, §7.12-7.16). No external
 implementation or tests were adapted. Its oracles are the values SymPy 1.14
 returns for the same limits, such as `(1 + 1/x)**x` → `e` and
 `sqrt(x**2 + x) - x` → `1/2`, checked by hand.
+`src/algebra/fortsym_infinite_sums.f90` is an original implementation of
+classical series rules: the geometric series, the exponential series, the
+telescoping of partial fractions c/(k + b) whose shifts differ by integers,
+and Euler's zeta(2n) = (-1)**(n + 1) B(2n) (2 pi)**(2n)/(2 (2n)!) with the
+Bernoulli numbers from their recurrence (Knopp, *Theory and Application of
+Infinite Series*, §§ 6, 14, 32). Divergence follows the term test. No external
+implementation or tests were adapted. Its oracles are the values SymPy 1.14
+returns for the same series, such as pi**2/6, 1/2 for 1/(4 k**2 - 1) and exp(x).
 
 The Gaussian-rational Wolfram serialization is an original composition of the
 existing FLINT component bridge and exact rational arithmetic: a linear minimal

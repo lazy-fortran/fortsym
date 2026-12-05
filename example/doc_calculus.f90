@@ -17,5 +17,9 @@ program doc_calculus
     print '(a, dt)', "limit((1 + 1/x)**x, x, oo)    = ", limit((1 + 1/x)**x, x, oo_expr())
     print '(a, dt)', "series(exp(x), x, 0, 4)       = ", series(exp(x), x, num(0), 4)
     print '(a, dt)', "summation(k**2, k, 1, n)      = ", factor(summation(k**2, k, num(1), n))
+    print '(a, dt)', "summation(1/k**2, k, 1, oo)   = ", summation(1/k**2, k, num(1), oo_expr())
+    print '(a, dt)', "summation(x**k/k!, k, 0, oo)  = ", &
+        summation(x**k/gamma(k + 1), k, num(0), oo_expr())
+    print '(a, dt)', "summation(1/k, k, 1, oo)      = ", summation(1/k, k, num(1), oo_expr())
     print '(a, dt)', "product(k, k, 1, 6)           = ", product(k, k, num(1), num(6))
 end program doc_calculus

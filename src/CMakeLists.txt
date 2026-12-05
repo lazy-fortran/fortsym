@@ -69,6 +69,7 @@ target_sources(fortsym PRIVATE
     algebra/fortsym_solve_adapter.f90
     algebra/fortsym_solve_rational.f90
     algebra/fortsym_sums.f90
+    algebra/fortsym_infinite_sums.f90
     algebra/fortsym_trigrewrite.f90
 
     # multi-engine adjudication

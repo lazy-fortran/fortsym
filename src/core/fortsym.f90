@@ -50,6 +50,7 @@ module fortsym
         FROM_BELOW, TWO_SIDED, FROM_ABOVE
     use fortsym_sums, only: sum_closed_form, product_closed_form
     use fortsym_limit_rules, only: limit_by_rules
+    use fortsym_infinite_sums, only: infinite_sum
     use fortsym_poly, only: poly_together, poly_cancel, poly_apart, poly_collect
     use fortsym_backend, only: BACKEND_PROTOCOL_VERSION, EXPRESSION_SCHEMA, &
         BACKEND_PROVED, BACKEND_DISPROVED, BACKEND_UNKNOWN, &
@@ -1367,6 +1368,9 @@ contains
     end function limit
 
     !> The sum of `expression` over `index` = `lower`, ..., `upper` in closed form.
+    !> An upper bound `oo_expr()` gives the infinite series: geometric,
+    !> exponential and rational terms are summed, and a divergent series gives
+    !> `oo_expr()` or `-oo_expr()`.
     function summation(expression, index, lower, upper, ok, message) result(value)
         type(expr_t), intent(in) :: expression, index, lower, upper
         logical, intent(out), optional :: ok
@@ -1376,7 +1380,12 @@ contains
         character(:), allocatable :: why
 
         call require_pair("summation", expression, index)
-        value = sum_closed_form(expression%a, expression, index, lower, upper, good, why)
+        if (upper == oo_expr(expression%a)) then
+            value = infinite_sum(expression%a, expression, index, lower, good, why)
+        else
+            value = sum_closed_form(expression%a, expression, index, lower, upper, &
+                good, why)
+        end if
         value = checked("summation", value, good, reason(why), ok, message)
     end function summation
 
