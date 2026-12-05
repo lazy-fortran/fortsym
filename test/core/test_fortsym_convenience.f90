@@ -133,6 +133,9 @@ program test_fortsym_convenience
     factored = value
     call check("facade exposes native factorisation", &
         good .and. factored == (mu + 1)**2, failures)
+    value = factor(mu**3/3 + mu**2/2 + mu/6, ok=good)
+    call check("factor gives integer primitive factors", &
+        good .and. chars(print_expr(value)) == "mu*(mu + 1)*(2*mu + 1)/6", failures)
     roots = solve((mu - 1)**2, mu, ok=good, message=why)
     root_count = size(roots)
     call check("facade exposes distinct verified roots", &
