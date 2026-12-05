@@ -37,9 +37,9 @@ module fortsym_sums
     !     form. Producing a million-node expression, or looping for minutes, is
     !     not a better outcome than saying the range is too large.
     !
-    ! Gosper's algorithm is not implemented. Hypergeometric terms outside the
-    ! classes above are refused and say so, rather than being answered by a
-    ! partial imitation of it.
+    ! A term outside these classes goes to Gosper's algorithm
+    ! (fortsym_gosper), which sums a hypergeometric term whenever it has a
+    ! hypergeometric antidifference.
     use, intrinsic :: iso_fortran_env, only: int64, real64
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_REAL, NK_SYM, &
                              NK_CONST, NK_ADD, NK_MUL, NK_POW
@@ -49,6 +49,7 @@ module fortsym_sums
                             operator(/), operator(**), operator(==), &
                             operator(/=)
     use fortsym_subs, only: subs
+    use fortsym_gosper, only: gosper_sum
     implicit none
     private
 
@@ -208,7 +209,7 @@ contains
         type(expr_t) :: s, term, part, hi
         integer :: nterms, k
         logical :: started
-        character(:), allocatable :: tel_why
+        character(:), allocatable :: tel_why, gosper_why
 
         s = num(a, 0)
         hi = upper + 1
@@ -219,6 +220,10 @@ contains
             term = term_at(body, k)
             part = term_antidifference(a, term, var, lower, hi, &
                                        assume_ne_one, ok, why)
+            if (.not. ok) then
+                part = gosper_sum(term, var, lower, upper, ok, gosper_why)
+                if (.not. ok) why = why//"; Gosper: "//gosper_why
+            end if
             if (.not. ok) then
                 s = telescoping_sum(a, body, var, lower, hi, ok, tel_why)
                 if (ok) then
