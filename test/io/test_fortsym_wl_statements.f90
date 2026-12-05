@@ -138,7 +138,7 @@ contains
         call expect("trailing times", "b = 2 *"//char(10)//"  3"//char(10), &
             "b", "6")
         call expect("trailing dot", "c = {1, 2} ."//char(10)// &
-            "  {x, y}"//char(10), "c", "x + y*2")
+            "  {x, y}"//char(10), "c", "x + 2*y")
     end subroutine test_continuation_lines
 
     !> A continuation operator may be written at the start of the next line.
@@ -148,7 +148,7 @@ contains
         call expect("leading times", "b = 2"//char(10)//"  * 3"//char(10), &
             "b", "6")
         call expect("leading dot", "c = {1, 2}"//char(10)// &
-            "  . {x, y}"//char(10), "c", "x + y*2")
+            "  . {x, y}"//char(10), "c", "x + 2*y")
     end subroutine test_leading_continuation_operators
 
     !> Two complete lines stay two statements. The continuation rule must not
@@ -273,7 +273,7 @@ contains
         call expect("a successful reassignment clears a refusal", &
             "f = Sum[x^k, {k, 1, Infinity}]"//char(10)// &
             "f = x^2"//char(10)//"value = D[f, x]"//char(10), &
-            "value", "x*2")
+            "value", "2*x")
     end subroutine test_recursive_function
 
     !> A refused local scope must not execute its initialisers in the caller.
@@ -550,10 +550,10 @@ contains
     subroutine test_list_child_evaluation()
         call expect("derivatives inside list", &
             "values = {D[x^2, x], D[Sin[x], x]}"//char(10), &
-            "values", "List(x*2, cos(x))")
+            "values", "List(2*x, cos(x))")
         call expect("derivative of list", &
             "values = D[{x^2, Sin[x]}, x]"//char(10), &
-            "values", "List(x*2, cos(x))")
+            "values", "List(2*x, cos(x))")
         call expect("replace after derivative", &
             "values = D[{x^2, x*y}, x] /. x -> 0"//char(10), &
             "values", "List(0, y)")
