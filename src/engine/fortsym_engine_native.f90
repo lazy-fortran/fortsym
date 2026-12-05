@@ -3059,7 +3059,7 @@ contains
         type(exact_coefficient_t) :: numeric_product, factor_coefficient, product
         integer(int64) :: exponent, sum_exp, combined_exp
         integer(int64) :: den1, den2, den_sum
-        integer :: flat, i, j, count, base, base2
+        integer :: flat, i, j, count, base, base2, scalars
         integer :: pair(2)
         logical :: exact, product_ok, combined, power_factor
         logical :: factors_one, factors_two
@@ -3246,10 +3246,21 @@ contains
         if (j == 0) then
             out = a%int(1_int64)
         else
+            ! Merged powers can become numbers, sqrt(2)*sqrt(2) = 2, after the
+            ! numeric coefficient was taken out: fold them into it.
+            scalars = 0
+            do i = 1, j
+                if (is_exact_scalar_kind(a%kind_of(result(i)))) scalars = scalars + 1
+            end do
+            if (scalars >= 2) then
+                out = simplify_mul(a, result(1:j))
+                return
+            end if
             out = a%mul(result(1:j))
         end if
         out = merge_symbolic_powers(a, out)
     end function simplify_mul
+
 
     !> z**a * z**b = z**(a + b) and (z**a)**n = z**(a*n) for integer n, which
     !> hold for principal powers of any z, also when a and b are symbolic:
@@ -3316,6 +3327,137 @@ contains
         if (a%kind_of(id) /= NK_CONST) return
         yes = chars(a%name_of(id)) == "e"
     end function is_e_constant
+
+    !> (p/q)**(m/n) for a positive rational p/q as c*d**(m/n)/q' with the
+    !> largest n-th power taken out of p*q**(n-1): sqrt(8) = 2*sqrt(2),
+    !> (16/5)**(1/2) = 4*sqrt(5)/5, 24**(1/3) = 2*3**(1/3). ok is .false.
+    !> when nothing comes out or a number overflows.
+    recursive subroutine extract_radical(a, base, m_in, n, as_sqrt, out, ok)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: base
+        integer(int64), intent(in) :: m_in, n
+        logical, intent(in) :: as_sqrt
+        integer, intent(out) :: out
+        logical, intent(out) :: ok
+        integer(int64) :: p, q, m, big, c, d, k, kn, whole, rest, cm, qm
+        integer(int64), parameter :: limit = 10_int64**12
+        logical :: exact
+        integer :: radical, coefficient
+
+        ok = .false.
+        out = base
+        call exact_value(a, base, p, q, exact)
+        if (.not. exact .or. p <= 0_int64 .or. n < 2_int64) return
+        m = m_in
+        if (m < 0_int64) then
+            ! (p/q)**(-m/n) = (q/p)**(m/n)
+            k = p
+            p = q
+            q = k
+            m = -m
+        end if
+        ! (p/q)**(1/n) = (p*q**(n-1))**(1/n)/q
+        big = p
+        do k = 1, n - 1
+            if (big > limit/q) return
+            big = big*q
+        end do
+        c = 1
+        d = big
+        k = 2
+        do
+            if (k > 1000000_int64) exit
+            kn = k**n
+            if (kn > d) exit
+            do while (mod(d, kn) == 0_int64)
+                d = d/kn
+                c = c*k
+            end do
+            k = k + 1
+        end do
+        if (c == 1_int64 .and. q == 1_int64) return
+        ! value = (c*d**(1/n)/q)**m = c**m*d**(m/n)/q**m
+        whole = m/n
+        rest = mod(m, n)
+        cm = 1
+        qm = 1
+        do k = 1, m
+            if (cm > limit/c .or. qm > limit/q) return
+            cm = cm*c
+            qm = qm*q
+        end do
+        do k = 1, whole
+            if (cm > limit/d) return
+            cm = cm*d
+        end do
+        k = gcd_i64(cm, qm)
+        coefficient = a%rat(cm/k, qm/k)
+        if (qm/k == 1_int64) coefficient = a%int(cm/k)
+        if (rest == 0_int64 .or. d == 1_int64) then
+            out = coefficient
+        else if (as_sqrt .and. rest == 1_int64 .and. n == 2_int64) then
+            radical = a%func("sqrt", [a%int(d)])
+            out = simplify_mul(a, [coefficient, radical])
+        else
+            radical = a%pow(a%int(d), a%rat(rest, n))
+            out = simplify_mul(a, [coefficient, radical])
+        end if
+        ok = out /= base
+    end subroutine extract_radical
+
+    !> 1/(a + b*sqrt(c)) as (a - b*sqrt(c))/(a**2 - b**2*c) for exact a and b
+    !> and a positive integer c that is not a square.
+    recursive subroutine rationalised(a, base, out, ok)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: base
+        integer, intent(out) :: out
+        logical, intent(out) :: ok
+        integer :: k, term, rational_part, surd_part, coefficient, radicand, conjugate
+        integer :: norm
+        integer(int64) :: num_c, den_c
+        logical :: exact
+
+        ok = .false.
+        out = base
+        if (a%kind_of(base) /= NK_ADD .or. a%nargs_of(base) /= 2) return
+        rational_part = 0
+        surd_part = 0
+        do k = 1, 2
+            term = a%arg_of(base, k)
+            if (is_exact_scalar_kind(a%kind_of(term))) then
+                rational_part = term
+            else
+                surd_part = term
+            end if
+        end do
+        if (rational_part == 0 .or. surd_part == 0) return
+        coefficient = a%int(1_int64)
+        radicand = surd_part
+        if (a%kind_of(surd_part) == NK_MUL .and. a%nargs_of(surd_part) == 2) then
+            if (is_exact_scalar_kind(a%kind_of(a%arg_of(surd_part, 1)))) then
+                coefficient = a%arg_of(surd_part, 1)
+                radicand = a%arg_of(surd_part, 2)
+            end if
+        end if
+        if (is_sqrt_node(a, radicand)) then
+            radicand = a%arg_of(radicand, 1)
+        else if (a%kind_of(radicand) == NK_POW) then
+            call exact_value(a, a%arg_of(radicand, 2), num_c, den_c, exact)
+            if (.not. exact .or. num_c /= 1_int64 .or. den_c /= 2_int64) return
+            radicand = a%arg_of(radicand, 1)
+        else
+            return
+        end if
+        call exact_value(a, radicand, num_c, den_c, exact)
+        if (.not. exact .or. den_c /= 1_int64 .or. num_c <= 0_int64) return
+        conjugate = simplify_add(a, [rational_part, simplify_mul(a, [a%int(-1_int64), &
+            surd_part])])
+        norm = simplify_add(a, [simplify_mul(a, [rational_part, rational_part]), &
+            simplify_mul(a, [a%int(-1_int64), coefficient, coefficient, radicand])])
+        if (is_zero_id(a, norm)) return
+        out = simplify_mul(a, [conjugate, simplify_power(a, norm, a%int(-1_int64))])
+        ok = .true.
+    end subroutine rationalised
 
     !> The summands of `terms`, with sums and c*(sum) for an exact c opened,
     !> so that k - (k + 1) collects to -1.
@@ -3597,8 +3739,22 @@ contains
         call simplify_domain_power(a, base, exponent, den, out, power_ok)
         if (power_ok) return
         if (den /= 1_int64) then
+            ! 24**(1/3) = 2*3**(1/3), (16/5)**(1/2) = 4*5**(1/2)/5
+            call extract_radical(a, base, exponent, den, .false., out, power_ok)
+            if (power_ok) return
             out = a%pow(base, exponent_id)
             return
+        end if
+        ! 1/(a + b*sqrt(c)) = (a - b*sqrt(c))/(a**2 - b**2*c) for exact a, b, c,
+        ! and 1/sqrt(c) = sqrt(c)/c
+        if (exponent == -1_int64) then
+            call rationalised(a, base, out, power_ok)
+            if (power_ok) return
+            if (is_sqrt_node(a, base)) then
+                call extract_radical(a, a%arg_of(base, 1), -1_int64, 2_int64, .true., &
+                    out, power_ok)
+                if (power_ok) return
+            end if
         end if
         if (exponent == 1_int64) then
             out = base
@@ -3835,7 +3991,14 @@ contains
             if (name == "sqrt") then
                 call exact_square_root(a, args(1), trig_constant, &
                     trig_constant_ok)
-                if (trig_constant_ok) out = trig_constant
+                if (trig_constant_ok) then
+                    out = trig_constant
+                else
+                    ! sqrt(8) = 2*sqrt(2), sqrt(16/5) = 4*sqrt(5)/5
+                    call extract_radical(a, args(1), 1_int64, 2_int64, .true., &
+                        trig_constant, trig_constant_ok)
+                    if (trig_constant_ok) out = trig_constant
+                end if
             else
                 call exact_absolute_value(a, args(1), trig_constant, &
                     trig_constant_ok)
@@ -4131,7 +4294,7 @@ contains
             out = cosine
         case ("tan")
             if (is_zero_id(a, cosine)) return
-            out = mul_pair(a, sine, simplify_power(a, cosine, a%int(-1_int64)))
+            out = simplify_mul(a, [sine, simplify_power(a, cosine, a%int(-1_int64))])
         end select
         ok = .true.
     end subroutine exact_trig_value
