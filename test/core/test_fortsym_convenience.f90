@@ -188,6 +188,9 @@ program test_fortsym_convenience
         roots(2) == 5*pi_expr(default_storage)/6, failures)
     roots = solve(log(mu) - 1, mu, ok=good)
     call check("solve inverts log", good .and. size(roots) == 1, failures)
+    value = limit(1/mu, mu, num(0), ok=good)
+    call check("a refused value prints as <invalid>", &
+        .not. good .and. chars(print_expr(value)) == "<invalid>", failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &
