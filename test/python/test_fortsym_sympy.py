@@ -1674,7 +1674,11 @@ class SympySubsetTest(unittest.TestCase):
             str(metric_tensor[row, column].simplify())
         ))
         self.assertEqual(actual_basis, expected_basis)
-        self.assertEqual(actual_reciprocal, expected_basis.inv().T)
+        # Compared by value: fortsym reduces sin**2 + cos**2, SymPy's inv() does not.
+        self.assertEqual(
+            oracle.simplify(actual_reciprocal - expected_basis.inv().T),
+            oracle.zeros(3, 3),
+        )
         for row in range(3):
             for column in range(3):
                 self.assertEqual(
