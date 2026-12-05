@@ -133,6 +133,12 @@ program test_fortsym_convenience
         good .and. value == sin(mu)**2, failures)
     value = simplify(tan(mu)*cos(mu), ok=good)
     call check("simplify cancels cos against tan", good .and. value == sin(mu), failures)
+    value = simplify(sigma**(mu + 1)/sigma**mu, ok=good)
+    call check("simplify adds symbolic exponents of one base", &
+        good .and. value == sigma, failures)
+    value = simplify((1/num(2)**(mu + 1))/(1/num(2)**mu), ok=good)
+    call check("simplify folds a numeric base with symbolic exponents", &
+        good .and. value == rat(1, 2), failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &

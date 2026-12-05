@@ -3012,7 +3012,7 @@ contains
                     out = a%pow(a%arg_of(flat, 1), a%int(2_int64))
                     return
                 end if
-                out = flat
+                out = merge_symbolic_powers(a, flat)
                 return
             end if
         end if
@@ -3099,7 +3099,116 @@ contains
         else
             out = a%mul(result(1:j))
         end if
+        out = merge_symbolic_powers(a, out)
     end function simplify_mul
+
+    !> z**a * z**b = z**(a + b) and (z**a)**n = z**(a*n) for integer n, which
+    !> hold for principal powers of any z, also when a and b are symbolic:
+    !> x**(k + 1)/x**k is x and 2**(k + 1)/2**k is 2. Exact exponents are
+    !> merged by simplify_mul already; this pass runs only when a factor has
+    !> a symbolic exponent.
+    recursive function merge_symbolic_powers(a, id) result(out)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: id
+        integer :: out
+        integer, allocatable :: bases(:), exponents(:), merged(:), group(:)
+        logical, allocatable :: used(:)
+        integer :: n, i, j, m, count, e
+        logical :: symbolic, changed
+
+        out = id
+        if (a%kind_of(id) /= NK_MUL) return
+        n = a%nargs_of(id)
+        allocate (bases(n), exponents(n))
+        symbolic = .false.
+        do i = 1, n
+            call power_parts(a, a%arg_of(id, i), bases(i), exponents(i))
+            if (.not. is_exact_scalar_kind(a%kind_of(exponents(i)))) symbolic = .true.
+        end do
+        if (.not. symbolic) return
+        allocate (used(n), merged(n), group(n))
+        used = .false.
+        changed = .false.
+        count = 0
+        do i = 1, n
+            if (used(i)) cycle
+            m = 1
+            group(1) = exponents(i)
+            do j = i + 1, n
+                if (used(j) .or. bases(j) /= bases(i)) cycle
+                m = m + 1
+                group(m) = exponents(j)
+                used(j) = .true.
+            end do
+            count = count + 1
+            if (m == 1) then
+                merged(count) = a%arg_of(id, i)
+                cycle
+            end if
+            changed = .true.
+            e = simplify_add(a, linear_terms(a, group(:m)))
+            if (is_zero_id(a, e)) then
+                merged(count) = a%int(1_int64)
+            else if (is_one_id(a, e)) then
+                merged(count) = bases(i)
+            else
+                merged(count) = a%pow(bases(i), e)
+            end if
+        end do
+        if (changed) out = simplify_mul(a, merged(:count))
+    end function merge_symbolic_powers
+
+    !> The summands of `terms`, with sums and c*(sum) for an exact c opened,
+    !> so that k - (k + 1) collects to -1.
+    function linear_terms(a, terms) result(flat)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: terms(:)
+        integer, allocatable :: flat(:)
+        integer :: i, j, t, c, s
+        allocate (flat(0))
+        do i = 1, size(terms)
+            t = terms(i)
+            if (a%kind_of(t) == NK_ADD) then
+                do j = 1, a%nargs_of(t)
+                    flat = [flat, a%arg_of(t, j)]
+                end do
+            else if (a%kind_of(t) == NK_MUL .and. a%nargs_of(t) == 2) then
+                c = a%arg_of(t, 1)
+                s = a%arg_of(t, 2)
+                if (a%kind_of(c) == NK_ADD) then
+                    c = a%arg_of(t, 2)
+                    s = a%arg_of(t, 1)
+                end if
+                if (is_exact_scalar_kind(a%kind_of(c)) .and. a%kind_of(s) == NK_ADD) then
+                    do j = 1, a%nargs_of(s)
+                        flat = [flat, simplify_mul(a, [c, a%arg_of(s, j)])]
+                    end do
+                else
+                    flat = [flat, t]
+                end if
+            else
+                flat = [flat, t]
+            end if
+        end do
+    end function linear_terms
+
+    !> factor = base**exponent, flattening (z**a)**n for integer n.
+    subroutine power_parts(a, factor, base, exponent)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: factor
+        integer, intent(out) :: base, exponent
+        integer :: inner
+        base = factor
+        exponent = a%int(1_int64)
+        if (a%kind_of(factor) /= NK_POW) return
+        base = a%arg_of(factor, 1)
+        exponent = a%arg_of(factor, 2)
+        do while (a%kind_of(exponent) == NK_INT .and. a%kind_of(base) == NK_POW)
+            inner = base
+            base = a%arg_of(inner, 1)
+            exponent = simplify_mul(a, [a%arg_of(inner, 2), exponent])
+        end do
+    end subroutine power_parts
 
     !> base**(num/den) for a power with an exact exponent, else id**1.
     subroutine rational_power_factor(a, id, base, num, den, yes)
