@@ -128,22 +128,31 @@ contains
         type(expr_t),           intent(in)    :: e
         type(resource_limit_t), intent(in), optional :: limit
         type(engine_result_t)                 :: r
-        integer :: reduced
-        type(resource_limit_t) :: unlimited
+        type(engine_result_t) :: again
+        type(expr_t) :: reduced
+        integer :: round
 
         r = simplify_core(self, e, limit)
-        if (.not. r%ok) return
-        if (.not. associated(r%value%a, self%home)) return
-        call reset_workspace(self%simplify_memo, self%simplify_stamp, &
-            self%simplify_epoch, r%value%a%size())
-        reduced = pythagorean_tree(r%value%a, r%value%id, self%simplify_memo, &
-            self%simplify_stamp, self%simplify_epoch)
-        if (reduced == r%value%id) return
-        ! The reduced tree may allow further rewrites, such as cos(t)/1.
-        call reset_workspace(self%simplify_memo, self%simplify_stamp, &
-            self%simplify_epoch, r%value%a%size())
-        r%value%id = simplify_id(r%value%a, reduced, self%simplify_memo, &
-            self%simplify_stamp, self%simplify_epoch, unlimited)
+        ! A reduced sum can enable cancellations, such as r**2/r**2, which
+        ! need the full simplifier again. Each round removes squares, and three
+        ! rounds bound the work.
+        do round = 1, 3
+            if (.not. r%ok) return
+            if (.not. associated(r%value%a, self%home)) return
+            call reset_workspace(self%simplify_memo, self%simplify_stamp, &
+                self%simplify_epoch, r%value%a%size())
+            reduced = r%value
+            reduced%id = pythagorean_tree(r%value%a, r%value%id, self%simplify_memo, &
+                self%simplify_stamp, self%simplify_epoch)
+            if (reduced%id == r%value%id) return
+            again = simplify_core(self, reduced, limit)
+            if (.not. again%ok) return
+            r%value = again%value
+            if (again%conditional) then
+                r%conditional = .true.
+                r%condition = again%condition
+            end if
+        end do
     end function native_simplify
 
     !> `id` with every sum reduced by simplify_sum, bottom up.
