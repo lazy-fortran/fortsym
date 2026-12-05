@@ -1,20 +1,28 @@
 module fortsym_inequality
-    ! Exact affine inequality reduction for the symbolic equation owner.
+    ! Exact inequality reduction for the symbolic equation owner.
     !
     ! This module deliberately owns the decision rather than teaching the
-    ! Python adapter how to inspect polynomial coefficients.  The supported
-    ! fragment is one relation in one symbol whose residual has degree at most
-    ! one over exact compact rationals.  The result is an And of two native
+    ! Python adapter how to inspect polynomial coefficients. A residual of
+    ! degree at most one over exact compact rationals is solved directly; a
+    ! polynomial of higher degree or a rational function goes to the sign
+    ! chart below.  The result is an And of two native
     ! relational bounds, so it remains an ordinary expression and does not
     ! introduce a second interval representation.
     use, intrinsic :: iso_fortran_env, only: int64
     use fortsym_arena, only: arena_t, NK_FUNC, NK_SYM, NK_INT, NK_RAT
-    use fortsym_expr, only: expr_t, is_valid, operator(-), operator(/)
-    use fortsym_engine, only: engine_result_t
+    use fortsym_expr, only: expr_t, is_valid, sym, func, real_expr, operator(-), &
+        operator(/)
+    use fortsym_engine, only: engine_result_t, VERDICT_TRUE
     use fortsym_engine_native, only: native_engine_t, make_native_engine
-    use fortsym_poly, only: poly_exponent, poly_coefficient
-    use fortsym_relation, only: less, less_equal
-    use fortsym_string, only: chars
+    use fortsym_poly, only: poly_exponent, poly_coefficient, poly_together, &
+        poly_numerator, poly_denominator, poly_coefficient_list
+    use fortsym_relation, only: less, less_equal, equal
+    use fortsym_string, only: str_t, chars
+    use fortsym_subs, only: subs
+    use fortsym_diff, only: diff
+    use fortsym_numeric, only: numeric_value
+    use fortsym_eval, only: collect_free_symbols
+    use fortsym_solve_adapter, only: calculate_solve
     implicit none
     private
 
@@ -66,16 +74,15 @@ contains
         residual = expression%arg(1) - expression%arg(2)
         call poly_exponent(a, residual, variable, degree, coefficient_ok, &
             coefficient_why)
+        if (coefficient_ok) coefficient_ok = exact_integer(a, degree, degree_value)
         if (.not. coefficient_ok) then
-            why = "inequality: "//coefficient_why
-            return
-        end if
-        if (.not. exact_integer(a, degree, degree_value)) then
-            why = "inequality: polynomial degree is not an exact integer"
+            call sign_chart(expression, variable, result, ok, why)
+            if (.not. ok) why = "inequality: "//why
             return
         end if
         if (degree_value > 1) then
-            why = "inequality: only affine residuals are supported"
+            call sign_chart(expression, variable, result, ok, why)
+            if (.not. ok) why = "inequality: "//why
             return
         end if
 
@@ -262,5 +269,265 @@ contains
         value%id = a%func(name, ids)
         value%generation = a%generation_value()
     end function binary_function
+
+    !> Rational inequalities by the sign chart of f = N/D: the real roots of N
+    !> and D split the line into open intervals on which f has one sign, read
+    !> at one interior point each. A root of N belongs to the set for <= and
+    !> >=, a root of D never. Adjacent parts merge into maximal intervals,
+    !> returned as Or(And(a < x, x < b), ...) as SymPy prints them. The roots
+    !> of N and D, counted with multiplicity, must account for their degrees,
+    !> so that no sign change is missed.
+    subroutine sign_chart(relation, x, set, ok, why)
+        type(expr_t), intent(in) :: relation, x
+        type(expr_t), intent(out) :: set
+        logical, intent(out) :: ok
+        character(:), allocatable, intent(out) :: why
+        type(native_engine_t) :: eng
+        type(expr_t) :: f, together, numerator, denominator
+        type(expr_t), allocatable :: points(:), parts(:)
+        real(8), allocatable :: values(:)
+        logical, allocatable :: is_pole(:), keep_region(:), keep_point(:)
+        type(str_t), allocatable :: names(:)
+        character(:), allocatable :: head
+        integer :: wanted, m, i, j, start
+        logical :: strict, open_start
+
+        ok = .false.
+        why = ""
+        set = sym(x%a, "False")
+        eng = make_native_engine(x%a)
+        if (relation%kind() /= NK_FUNC .or. relation%nargs() /= 2) then
+            why = "not an inequality"
+            return
+        end if
+        head = chars(relation%name())
+        select case (head)
+        case ("Less");         wanted = -1; strict = .true.
+        case ("LessEqual");    wanted = -1; strict = .false.
+        case ("Greater");      wanted = 1;  strict = .true.
+        case ("GreaterEqual"); wanted = 1;  strict = .false.
+        case default
+            why = "not an inequality: "//head
+            return
+        end select
+        f = simplified_expr(eng, relation%arg(1) - relation%arg(2))
+        call collect_free_symbols(f, names)
+        do i = 1, size(names)
+            if (chars(names(i)) /= chars(x%name())) then
+                why = "the inequality contains a symbol other than "//chars(x%name())
+                return
+            end if
+        end do
+        call poly_together(x%a, f, together, ok, why)
+        if (.not. ok) then
+            why = "not a rational function of "//chars(x%name())//": "//why
+            return
+        end if
+        numerator = simplified_expr(eng, poly_numerator(x%a, together))
+        denominator = simplified_expr(eng, poly_denominator(x%a, together))
+
+        allocate (points(0), values(0), is_pole(0))
+        call add_real_roots(numerator, .false., ok, why)
+        if (.not. ok) return
+        call add_real_roots(denominator, .true., ok, why)
+        if (.not. ok) return
+        m = size(points)
+        call sort_points()
+
+        ! Regions 0 .. m between the points, and the points 1 .. m.
+        allocate (keep_region(0:m), keep_point(m))
+        do i = 0, m
+            keep_region(i) = sign_at(region_sample(i)) == wanted
+        end do
+        do i = 1, m
+            keep_point(i) = .not. strict .and. .not. is_pole(i)
+        end do
+        allocate (parts(0))
+        ! Walk region 0, point 1, region 1, ..., point m, region m.
+        start = -1
+        open_start = .true.
+        do i = 0, m
+            if (i > 0) call step(keep_point(i), i, .false.)
+            call step(keep_region(i), i, .true.)
+        end do
+        if (start >= 0) call close_interval(m + 1, .false.)
+        if (size(parts) == 0) then
+            set = sym(x%a, "False")
+        else if (size(parts) == 1) then
+            set = parts(1)
+        else
+            set = func("Or", parts)
+        end if
+        ok = .true.
+    contains
+        subroutine add_real_roots(p, pole, ok, why)
+            type(expr_t), intent(in) :: p
+            logical, intent(in) :: pole
+            logical, intent(out) :: ok
+            character(:), allocatable, intent(out) :: why
+            type(expr_t), allocatable :: roots(:), coefficients(:)
+            real(8) :: v
+            logical :: real_root
+            integer :: count, k, total, degree
+            ok = .true.
+            why = ""
+            call poly_coefficient_list(x%a, p, x, coefficients, ok, why)
+            if (.not. ok) return
+            degree = size(coefficients) - 1
+            if (degree == 0) return
+            call calculate_solve(x%a, eng, p, x, roots, count, ok, why)
+            if (.not. ok) then
+                why = "cannot find the roots: "//why
+                return
+            end if
+            total = 0
+            do k = 1, count
+                total = total + multiplicity(p, roots(k))
+                call numeric_value(roots(k), v, real_root, why)
+                if (.not. real_root) cycle
+                points = [points, roots(k)]
+                values = [values, v]
+                is_pole = [is_pole, pole]
+            end do
+            if (total /= degree) then
+                ok = .false.
+                why = "the roots found do not account for the degree"
+            end if
+        end subroutine add_real_roots
+
+        integer function multiplicity(p, r) result(mult)
+            type(expr_t), intent(in) :: p, r
+            type(expr_t) :: derivative
+            type(engine_result_t) :: verdict
+            mult = 0
+            derivative = p
+            do while (mult < 64)
+                verdict = eng%zero_test(subs(derivative, x, r))
+                if (.not. (verdict%ok .and. verdict%verdict == VERDICT_TRUE)) exit
+                mult = mult + 1
+                derivative = simplified_expr(eng, diff(derivative, x))
+            end do
+        end function multiplicity
+
+        subroutine sort_points()
+            type(expr_t) :: swap_point
+            real(8) :: swap_value
+            logical :: swap_pole
+            integer :: a, b
+            do a = 2, size(points)
+                b = a
+                do while (b > 1)
+                    if (values(b - 1) <= values(b)) exit
+                    swap_point = points(b); points(b) = points(b - 1); points(b - 1) = swap_point
+                    swap_value = values(b); values(b) = values(b - 1); values(b - 1) = swap_value
+                    swap_pole = is_pole(b); is_pole(b) = is_pole(b - 1); is_pole(b - 1) = swap_pole
+                    b = b - 1
+                end do
+            end do
+        end subroutine sort_points
+
+        real(8) function region_sample(i) result(t)
+            integer, intent(in) :: i
+            if (size(points) == 0) then
+                t = 0.0d0
+            else if (i == 0) then
+                t = values(1) - 1.0d0
+            else if (i == size(points)) then
+                t = values(size(points)) + 1.0d0
+            else
+                t = 0.5d0*(values(i) + values(i + 1))
+            end if
+        end function region_sample
+
+        integer function sign_at(t) result(s)
+            real(8), intent(in) :: t
+            real(8) :: v
+            logical :: known
+            character(:), allocatable :: reason
+            call numeric_value(subs(f, x, num_real(t)), v, known, reason)
+            s = 0
+            if (known .and. v > 0.0d0) s = 1
+            if (known .and. v < 0.0d0) s = -1
+        end function sign_at
+
+        function num_real(t) result(e)
+            real(8), intent(in) :: t
+            type(expr_t) :: e
+            e = real_expr(x%a, t)
+        end function num_real
+
+        !> A region (after point i) or the point i itself, kept or not.
+        subroutine step(keep, i, region)
+            logical, intent(in) :: keep, region
+            integer, intent(in) :: i
+            if (keep) then
+                if (start < 0) then
+                    start = i
+                    open_start = region
+                end if
+            else if (start >= 0) then
+                ! A region not kept ends the interval open at point i; a point
+                ! not kept ends it open there too.
+                call close_interval(i, .false.)
+            end if
+            if (.not. keep .and. region .and. start < 0) return
+        end subroutine step
+
+        !> Closes the interval from point start (or -oo) to point i (or +oo).
+        subroutine close_interval(i, closed_end)
+            integer, intent(in) :: i
+            logical, intent(in) :: closed_end
+            type(expr_t) :: lower, upper, condition
+            logical :: has_lower, has_upper, lower_closed, upper_closed
+            integer :: last
+            has_lower = .not. (start == 0 .and. open_start)
+            lower_closed = .not. open_start
+            ! The interval ends at point i when point i is not kept, so its
+            ! last part is region i - 1 (open at point i) or point i - ... .
+            last = i
+            has_upper = last <= size(points)
+            upper_closed = closed_end
+            if (has_upper .and. last >= 1) then
+                if (keep_point(last)) upper_closed = .true.
+            end if
+            if (has_lower) lower = points(start)
+            if (has_upper) upper = points(last)
+            if (has_lower .and. has_upper .and. start == last .and. .not. open_start) then
+                condition = equal(x, lower)
+            else if (has_lower .and. has_upper) then
+                condition = func("And", [relation_of(lower, x, lower_closed), &
+                    relation_of(x, upper, upper_closed)])
+            else if (has_lower) then
+                condition = relation_of(lower, x, lower_closed)
+            else if (has_upper) then
+                condition = relation_of(x, upper, upper_closed)
+            else
+                condition = sym(x%a, "True")
+            end if
+            parts = [parts, condition]
+            start = -1
+        end subroutine close_interval
+    end subroutine sign_chart
+
+    function relation_of(left, right, closed) result(r)
+        type(expr_t), intent(in) :: left, right
+        logical, intent(in) :: closed
+        type(expr_t) :: r
+        if (closed) then
+            r = less_equal(left, right)
+        else
+            r = less(left, right)
+        end if
+    end function relation_of
+
+    function simplified_expr(eng, e) result(s)
+        type(native_engine_t), intent(inout) :: eng
+        type(expr_t), intent(in) :: e
+        type(expr_t) :: s
+        type(engine_result_t) :: r
+        r = eng%simplify(e)
+        s = e
+        if (r%ok) s = r%value
+    end function simplified_expr
 
 end module fortsym_inequality

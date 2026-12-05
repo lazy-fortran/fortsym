@@ -24,5 +24,8 @@ infinitely many solutions is refused. `rsolve(equation, "a", n, initial)`
 solves a linear recurrence with constant coefficients in `a(n + s)`, written
 with `func("a", [n + s])`, whose inhomogeneous part is a sum of polynomials
 times `q**n`; `initial` holds a(0), a(1), ..., and without it the constants are
-C0, C1, .... All of them stop with the reason when they cannot solve, unless
-`ok` and `message` are passed.
+C0, C1, .... `solve_inequality(less(f, g), x)` returns the real x with f < g
+(likewise `less_equal`, `greater`, `greater_equal`) for rational functions with
+rational coefficients, as relations joined by `And` and `Or`, or `True` or
+`False`. All of them stop with the reason when they cannot solve, unless `ok`
+and `message` are passed.

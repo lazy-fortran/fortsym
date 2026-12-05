@@ -37,6 +37,7 @@ module fortsym
     use fortsym_linsolve_adapter, only: calculate_linsolve
     use fortsym_polysystem, only: solve_polynomial_system
     use fortsym_rsolve, only: rsolve_linear
+    use fortsym_inequality, only: solve_univariate_inequality
     use fortsym_matrix_adapter, only: calculate_matrix_det, calculate_matrix_rank, &
         calculate_matrix_inverse, calculate_matrix_null_space, calculate_matrix_rref, &
         calculate_matrix_multiply, calculate_matrix_minor
@@ -289,7 +290,8 @@ module fortsym
     public :: context_t, current_arena
     public :: subs, diff, integrate, limit, summation, product, simplify, refine, &
         expand, factor, cancel, apart, together, collect, &
-        series, series_coeff, solve, solve_system, rsolve, linsolve, det, minor, rank, inv, &
+        series, series_coeff, solve, solve_system, rsolve, solve_inequality, linsolve, &
+        det, minor, rank, inv, &
         nullspace, rref, matmul, evalf, latex, operation_count, free_symbols, &
         charpoly, eigenvals, eigenvects, diagonalize, jordan_form, lu, qr, cholesky, &
         dsolve, factorial
@@ -1613,6 +1615,22 @@ contains
         call rsolve_linear(equation, name, n, values, solution, good, why)
         call settle("rsolve", good, why, ok, message)
     end function rsolve
+
+    !> The set of real x with less(f, g), less_equal(f, g), greater(f, g) or
+    !> greater_equal(f, g) for rational functions f, g of x with rational
+    !> coefficients, as relations joined by And and Or, or True or False.
+    function solve_inequality(relation, variable, ok, message) result(set)
+        type(expr_t), intent(in) :: relation, variable
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: set
+        logical :: good
+        character(:), allocatable :: why
+
+        call require_pair("solve_inequality", relation, variable)
+        call solve_univariate_inequality(relation%a, relation, variable, set, good, why)
+        call settle("solve_inequality", good, why, ok, message)
+    end function solve_inequality
 
     function solve(equation, variable, ok, message) result(roots)
         type(expr_t), intent(in) :: equation, variable
