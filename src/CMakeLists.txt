@@ -58,6 +58,7 @@ target_sources(fortsym PRIVATE
     algebra/fortsym_limit_adapter.f90
     algebra/fortsym_linsolve_adapter.f90
     algebra/fortsym_limits.f90
+    algebra/fortsym_gruntz.f90
     algebra/fortsym_limit_rules.f90
     algebra/fortsym_matrix_adapter.f90
     algebra/fortsym_matrix.f90
