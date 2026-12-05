@@ -26,4 +26,7 @@ title: Simplification
 builds a context with the fact x > 0. `positive`, `nonnegative`, `negative`,
 `nonzero`, `real_valued`, `integer_valued` and `rational_valued` state facts
 about an expression. `simplify`, `refine`, `expand`, `factor` and `diff`
-accept `assumptions=`.
+accept `assumptions=`. Facts about sums, products, powers, `exp`, `sqrt` and
+`abs` follow from those about their parts: with x, y > 0 and z real,
+`refine(abs(x*y))` is x y, `refine(sqrt((x*y)**2))` is x y and
+`refine(abs(z**2 + 1))` is z**2 + 1.

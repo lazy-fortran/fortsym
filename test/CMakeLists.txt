@@ -51,6 +51,7 @@ fortsym_add_test(test_fortsym_algebraic_expr core/test_fortsym_algebraic_expr.f9
 fortsym_add_test(test_fortsym_arena core/test_fortsym_arena.f90)
 fortsym_add_test(test_fortsym_exact core/test_fortsym_exact.f90)
 fortsym_add_test(test_fortsym_convenience core/test_fortsym_convenience.f90)
+fortsym_add_test(test_fortsym_sign core/test_fortsym_sign.f90)
 fortsym_add_test(test_fortsym_simple_codegen core/test_fortsym_simple_codegen.f90)
 fortsym_add_test(test_fortsym_subs core/test_fortsym_subs.f90)
 

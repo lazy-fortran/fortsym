@@ -24,6 +24,7 @@ target_sources(fortsym PRIVATE
     core/fortsym_elliptic_log.f90
     core/fortsym.f90
     core/fortsym_assume.f90
+    core/fortsym_sign.f90
     core/fortsym_assume_api.f90
     core/fortsym_predicates.f90
     core/fortsym_relation.f90
