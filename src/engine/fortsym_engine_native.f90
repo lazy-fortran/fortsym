@@ -2584,11 +2584,11 @@ contains
         if (.not. trig_square(a, term, which, argument, rest)) rest = term
     end function pythagorean_rest
 
-    function simplify_add(a, operands) result(out)
+    recursive function simplify_add(a, operands) result(out)
         type(arena_t), intent(inout) :: a
         integer,       intent(in)    :: operands(:)
         integer                      :: out
-        integer, allocatable :: terms(:), bases(:), result(:), filtered(:)
+        integer, allocatable :: terms(:), bases(:), result(:), filtered(:), opened(:)
         type(exact_coefficient_t), allocatable :: coefficients(:)
         type(exact_coefficient_t) :: coefficient, coefficient2, sum_coefficient
         logical, allocatable :: top_live(:)
@@ -2602,6 +2602,10 @@ contains
         end if
         call simplify_domain_add(a, operands, out, exact)
         if (exact) return
+        if (opens_cancelling_sum(a, operands, opened)) then
+            out = simplify_add(a, opened)
+            return
+        end if
 
         ! Binary additions are the dominant shape produced by the public
         ! operators. Resolve the only binary rewrite that needs coefficient
@@ -2785,6 +2789,93 @@ contains
             out = a%add(result(1:j))
         end if
     end function simplify_add
+
+    !> Opens c*(s1 + s2 + ...) with an exact c into c*s1 + c*s2 + ... when
+    !> one of the s_i is a like term of another operand, so that
+    !> x - (x + 1/x) collects to -1/x. Sums without such a match stay closed,
+    !> which keeps c*(a + b) as one product in generated code.
+    recursive logical function opens_cancelling_sum(a, operands, opened) result(changed)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: operands(:)
+        integer, allocatable, intent(out) :: opened(:)
+        integer :: i, j, k, c, inner
+        logical :: match
+
+        changed = .false.
+        ! The common case, no scaled sum with a match, allocates nothing.
+        match = .false.
+        do i = 1, size(operands)
+            call scaled_sum(a, operands(i), c, inner)
+            if (inner == 0) cycle
+            do k = 1, a%nargs_of(inner)
+                do j = 1, size(operands)
+                    if (j == i) cycle
+                    if (like_term(a, a%arg_of(inner, k), operands(j))) match = .true.
+                end do
+            end do
+            if (match) exit
+        end do
+        if (.not. match) return
+        allocate (opened(0))
+        do i = 1, size(operands)
+            call scaled_sum(a, operands(i), c, inner)
+            match = .false.
+            if (inner /= 0) then
+                do k = 1, a%nargs_of(inner)
+                    do j = 1, size(operands)
+                        if (j == i) cycle
+                        if (like_term(a, a%arg_of(inner, k), operands(j))) match = .true.
+                    end do
+                end do
+            end if
+            if (match) then
+                do k = 1, a%nargs_of(inner)
+                    opened = [opened, simplify_mul(a, [c, a%arg_of(inner, k)])]
+                end do
+                changed = .true.
+            else
+                opened = [opened, operands(i)]
+            end if
+        end do
+    end function opens_cancelling_sum
+
+    !> id = c*s for an exact c and a sum s (inner = s), else inner = 0.
+    subroutine scaled_sum(a, id, c, inner)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        integer, intent(out) :: c, inner
+        c = 0
+        inner = 0
+        if (a%kind_of(id) /= NK_MUL .or. a%nargs_of(id) /= 2) return
+        if (is_exact_scalar_kind(a%kind_of(a%arg_of(id, 1))) .and. &
+            a%kind_of(a%arg_of(id, 2)) == NK_ADD) then
+            c = a%arg_of(id, 1)
+            inner = a%arg_of(id, 2)
+        else if (is_exact_scalar_kind(a%kind_of(a%arg_of(id, 2))) .and. &
+            a%kind_of(a%arg_of(id, 1)) == NK_ADD) then
+            c = a%arg_of(id, 2)
+            inner = a%arg_of(id, 1)
+        end if
+    end subroutine scaled_sum
+
+    !> u and v differ by an exact factor at most.
+    logical function like_term(a, u, v) result(yes)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: u, v
+        yes = unscaled(a, u) == unscaled(a, v)
+    end function like_term
+
+    integer function unscaled(a, id) result(base)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        base = id
+        if (a%kind_of(id) /= NK_MUL .or. a%nargs_of(id) /= 2) return
+        if (is_exact_scalar_kind(a%kind_of(a%arg_of(id, 1)))) then
+            base = a%arg_of(id, 2)
+        else if (is_exact_scalar_kind(a%kind_of(a%arg_of(id, 2)))) then
+            base = a%arg_of(id, 1)
+        end if
+    end function unscaled
 
     function factor_common_add_node(a, id) result(out)
         type(arena_t), intent(inout) :: a
