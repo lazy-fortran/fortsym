@@ -7,9 +7,9 @@ program example_fourier_constitutive_density
 
     type(arena_t), pointer :: arena
     type(chart_t) :: cylindrical
-    type(expr_t) :: coordinates(DIM), position(DIM)
+    type(expr_t) :: coordinates(chart_dim), position(chart_dim)
     type(expr_t) :: z, radius, phi, physical_scalar
-    type(expr_t) :: physical_matrix(DIM, DIM), density_matrix(DIM, DIM)
+    type(expr_t) :: physical_matrix(chart_dim, chart_dim), density_matrix(chart_dim, chart_dim)
     type(expr_t) :: volume
     type(fourier_constitutive_t) :: material
     type(engine_result_t) :: checked

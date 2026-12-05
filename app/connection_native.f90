@@ -8,7 +8,7 @@ program connection_native
 
     type(arena_t), pointer :: arena
     type(chart_t) :: chart
-    type(expr_t) :: u(DIM), position(DIM), value
+    type(expr_t) :: u(chart_dim), position(chart_dim), value
     type(expr_t) :: component, scalar
     type(tensor_t) :: christoffel_value, metric_value, metric_derivative_value
     type(engine_result_t) :: checked
