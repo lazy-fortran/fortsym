@@ -393,6 +393,11 @@ contains
         case ("abs");   d = x/abs(x)*dx
         case ("sqrt");  d = dx/(2*sqrt(x))
         case ("erf");   d = 2*exp(-x**2)*dx/sqrt(pi_of(a))
+        case ("erfi");  d = 2*exp(x**2)*dx/sqrt(pi_of(a))
+        case ("Si");    d = sin(x)/x*dx
+        case ("Ci");    d = cos(x)/x*dx
+        case ("Ei");    d = exp(x)/x*dx
+        case ("li");    d = dx/log(x)
         case ("erfc");  d = -2*exp(-x**2)*dx/sqrt(pi_of(a))
         case ("LambertW")
             ! W' = W/(x*(1 + W))

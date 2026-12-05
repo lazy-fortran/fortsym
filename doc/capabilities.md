@@ -58,6 +58,12 @@ Other native operations:
   values (`lambertw` for x >= -1/e, `polylog` for -1 <= z <= 1). The Fortran
   name `riemann_zeta` leaves `zeta` free as a coordinate name. The head prints
   as `zeta`, as in SymPy. Generated code does not call them yet.
+- `sine_integral`, `cosine_integral`, `exponential_integral`,
+  `logarithmic_integral` and `erfi` build the heads `Si`, `Ci`, `Ei`, `li` and
+  `erfi` (SymPy's names) with their derivatives and real numerical values.
+  `integrate` returns them for `sin`, `cos` and `exp` of a linear argument
+  over powers of x, for `1/log` and for `exp` of a quadratic with positive
+  leading coefficient, and `polylog(2, ...)` for `log(a*x + b)/x`.
 - Derivatives of opaque functions such as `func("psi", [r, u])` stay symbolic as
   canonical partial-derivative nodes, with mixed partials in sorted order.
 - `fortsym_lie:lie_series` builds the truncated Lie series
