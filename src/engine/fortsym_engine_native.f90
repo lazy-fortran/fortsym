@@ -144,16 +144,185 @@ contains
             reduced = r%value
             reduced%id = pythagorean_tree(r%value%a, r%value%id, self%simplify_memo, &
                 self%simplify_stamp, self%simplify_epoch)
-            if (reduced%id == r%value%id) return
+            if (reduced%id == r%value%id) exit
             again = simplify_core(self, reduced, limit)
-            if (.not. again%ok) return
+            if (.not. again%ok) exit
             r%value = again%value
             if (again%conditional) then
                 r%conditional = .true.
                 r%condition = again%condition
             end if
         end do
+        if (r%ok) call smallest_trig_form(self, r, limit)
     end function native_simplify
+
+    !> Replaces r%value by the smallest of the forms with cos(u)**2 written
+    !> as 1 - sin(u)**2, with sin(u)**2 written as 1 - cos(u)**2, and with
+    !> tan(u) written as sin(u)/cos(u), each expanded and simplified, when one
+    !> has fewer nodes: 2*sin(x)**2 + cos(x)**2 becomes sin(x)**2 + 1 and
+    !> tan(x)*cos(x) becomes sin(x). Only expressions with sin, cos or tan of
+    !> at most max_trig_nodes nodes are tried, which bounds the extra work.
+    subroutine smallest_trig_form(self, r, limit)
+        class(native_engine_t), intent(inout) :: self
+        type(engine_result_t), intent(inout) :: r
+        type(resource_limit_t), intent(in), optional :: limit
+        integer, parameter :: max_trig_nodes = 200
+        type(engine_result_t) :: expanded, candidate
+        type(expr_t) :: rewritten
+        type(arena_t), pointer :: a
+        integer, allocatable :: memo(:)
+        integer :: mode, best_count, count
+
+        if (.not. associated(r%value%a, self%home)) return
+        a => r%value%a
+        best_count = a%node_count(r%value%id)
+        if (best_count > max_trig_nodes) return
+        if (.not. has_trig(a, r%value%id)) return
+        expanded = native_expand(self, r%value, limit)
+        if (.not. expanded%ok) expanded%value = r%value
+        do mode = 1, 3
+            allocate (memo(a%size()), source=0)
+            rewritten = expanded%value
+            rewritten%id = trig_rewrite(a, expanded%value%id, mode, memo)
+            deallocate (memo)
+            if (rewritten%id == expanded%value%id) cycle
+            if (mode /= 3) then
+                candidate = native_expand(self, rewritten, limit)
+                if (.not. candidate%ok) cycle
+                rewritten = candidate%value
+            end if
+            candidate = simplify_core(self, rewritten, limit)
+            if (.not. candidate%ok) cycle
+            count = a%node_count(candidate%value%id)
+            if (count < best_count) then
+                best_count = count
+                r%value = candidate%value
+            end if
+        end do
+    end subroutine smallest_trig_form
+
+    recursive logical function has_trig(a, id) result(yes)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        integer :: k
+        yes = .false.
+        if (a%kind_of(id) == NK_FUNC) then
+            select case (chars(a%name_of(id)))
+            case ("sin", "cos", "tan")
+                yes = .true.
+                return
+            end select
+        end if
+        select case (a%kind_of(id))
+        case (NK_ADD, NK_MUL, NK_POW, NK_FUNC)
+            do k = 1, a%nargs_of(id)
+                if (has_trig(a, a%arg_of(id, k))) then
+                    yes = .true.
+                    return
+                end if
+            end do
+        end select
+    end function has_trig
+
+    !> `id` with cos(u)**(2m) -> (1 - sin(u)**2)**m (mode 1), sin(u)**(2m) ->
+    !> (1 - cos(u)**2)**m (mode 2) or tan(u) -> sin(u)*cos(u)**(-1) (mode 3).
+    recursive function trig_rewrite(a, id, mode, memo) result(out)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: id, mode
+        integer, intent(inout) :: memo(:)
+        integer :: out
+        integer, allocatable :: children(:)
+        integer :: k, base, exponent, inner, square, half
+        logical :: changed
+        character(3) :: from, to
+
+        if (id <= size(memo)) then
+            if (memo(id) /= 0) then
+                out = memo(id)
+                return
+            end if
+        end if
+        out = id
+        select case (mode)
+        case (1)
+            from = "cos"; to = "sin"
+        case (2)
+            from = "sin"; to = "cos"
+        case default
+            from = "tan"; to = ""
+        end select
+        select case (a%kind_of(id))
+        case (NK_ADD, NK_MUL, NK_POW, NK_FUNC)
+            allocate (children(a%nargs_of(id)))
+            changed = .false.
+            do k = 1, a%nargs_of(id)
+                children(k) = trig_rewrite(a, a%arg_of(id, k), mode, memo)
+                if (children(k) /= a%arg_of(id, k)) changed = .true.
+            end do
+            select case (a%kind_of(id))
+            case (NK_ADD)
+                if (changed) out = a%add(children)
+            case (NK_MUL)
+                if (changed) out = a%mul(children)
+            case (NK_POW)
+                base = a%arg_of(id, 1)
+                exponent = a%arg_of(id, 2)
+                if (mode /= 3 .and. is_trig_of(a, base, from) .and. &
+                    a%kind_of(exponent) == NK_INT) then
+                    if (a%num_of(exponent) >= 2_int64 .and. &
+                        mod(a%num_of(exponent), 2_int64) == 0_int64) then
+                        inner = children(1)
+                        inner = a%arg_of(inner, 1)
+                        square = a%pow(a%func(trim(to), [inner]), a%int(2_int64))
+                        out = a%add([a%int(1_int64), a%mul([a%int(-1_int64), square])])
+                        half = int(a%num_of(exponent)/2_int64)
+                        if (half > 1) out = a%pow(out, a%int(int(half, int64)))
+                    else if (changed) then
+                        out = a%pow(children(1), children(2))
+                    end if
+                else if (changed) then
+                    out = a%pow(children(1), children(2))
+                end if
+            case (NK_FUNC)
+                ! A constant argument stays: tan(pi/2) is a pole, not 1/0.
+                if (mode == 3 .and. is_trig_of(a, id, "tan") .and. &
+                    has_symbol(a, children(1))) then
+                    out = a%mul([a%func("sin", children), &
+                        a%pow(a%func("cos", children), a%int(-1_int64))])
+                else if (changed) then
+                    out = a%func(chars(a%name_of(id)), children)
+                end if
+            end select
+        end select
+        if (id <= size(memo)) memo(id) = out
+    end function trig_rewrite
+
+    recursive logical function has_symbol(a, id) result(yes)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        integer :: k
+        yes = a%kind_of(id) == NK_SYM
+        if (yes) return
+        select case (a%kind_of(id))
+        case (NK_ADD, NK_MUL, NK_POW, NK_FUNC)
+            do k = 1, a%nargs_of(id)
+                if (has_symbol(a, a%arg_of(id, k))) then
+                    yes = .true.
+                    return
+                end if
+            end do
+        end select
+    end function has_symbol
+
+    logical function is_trig_of(a, id, name) result(yes)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        character(*), intent(in) :: name
+        yes = .false.
+        if (a%kind_of(id) /= NK_FUNC) return
+        if (a%nargs_of(id) /= 1) return
+        yes = chars(a%name_of(id)) == name
+    end function is_trig_of
 
     !> `id` with every sum reduced by simplify_sum, bottom up.
     recursive function pythagorean_tree(a, id, memo, stamp, epoch) result(out)
