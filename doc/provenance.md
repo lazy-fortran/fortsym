@@ -121,6 +121,12 @@ with constant coefficients (Elaydi, *An Introduction to Difference Equations*,
 adapted. The oracles are the sequences obtained by iterating each recurrence
 and the closed forms SymPy 1.14's rsolve returns.
 
+`src/algebra/fortsym_trigsimp.f90` is original: it chooses the smallest of
+the simplified expression, its multiple-angle reduction by the existing
+`trig_reduce` and its tangent form. No external implementation or tests were
+adapted. The oracles are SymPy 1.14's trigsimp results for the same
+expressions.
+
 `src/algebra/fortsym_eigen.f90` is an original implementation of textbook
 exact linear algebra: Gauss-Jordan elimination whose pivots are proved nonzero,
 the characteristic polynomial by Faddeev-LeVerrier, eigenvectors as null spaces,

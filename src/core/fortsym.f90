@@ -38,6 +38,7 @@ module fortsym
     use fortsym_polysystem, only: solve_polynomial_system
     use fortsym_rsolve, only: rsolve_linear
     use fortsym_inequality, only: solve_univariate_inequality
+    use fortsym_trigsimp, only: trigsimp_expr
     use fortsym_matrix_adapter, only: calculate_matrix_det, calculate_matrix_rank, &
         calculate_matrix_inverse, calculate_matrix_null_space, calculate_matrix_rref, &
         calculate_matrix_multiply, calculate_matrix_minor
@@ -288,7 +289,7 @@ module fortsym
         rational_valued, integer_valued, positive_integer, algebraic_valued
     public :: str, chars, itoa, indexed, words
     public :: context_t, current_arena
-    public :: subs, diff, integrate, limit, summation, product, simplify, refine, &
+    public :: subs, diff, integrate, limit, summation, product, simplify, trigsimp, refine, &
         expand, factor, cancel, apart, together, collect, &
         series, series_coeff, solve, solve_system, rsolve, solve_inequality, linsolve, &
         det, minor, rank, inv, &
@@ -1631,6 +1632,15 @@ contains
         call solve_univariate_inequality(relation%a, relation, variable, set, good, why)
         call settle("solve_inequality", good, why, ok, message)
     end function solve_inequality
+
+    !> The smallest of the simplified expression, its reduction to multiple
+    !> angles and its form with tan(u) = sin(u)/cos(u), as SymPy's trigsimp.
+    function trigsimp(expression) result(simplest)
+        type(expr_t), intent(in) :: expression
+        type(expr_t) :: simplest
+        call require_valid("trigsimp", expression)
+        simplest = trigsimp_expr(expression)
+    end function trigsimp
 
     function solve(equation, variable, ok, message) result(roots)
         type(expr_t), intent(in) :: equation, variable
