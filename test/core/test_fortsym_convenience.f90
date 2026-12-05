@@ -251,6 +251,9 @@ program test_fortsym_convenience
     value = series(mu*log(mu)/(1 - mu), mu, num(0), 2, ok=good)
     call check("series keeps logarithms in the coefficients", good .and. &
         expand(value - (mu*log(mu) + mu**2*log(mu))) == num(0), failures)
+    value = simplify(mu - (mu + 1/mu), ok=good)
+    call check("simplify opens a negated sum that cancels", good .and. value == -1/mu, &
+        failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &
