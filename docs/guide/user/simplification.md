@@ -1,0 +1,28 @@
+---
+title: Simplification
+---
+
+```fortran
+{!example/doc_simplify.f90!}
+```
+
+```text
+{!build/doc-media/doc_simplify.txt!}
+```
+
+| Function | Result |
+| --- | --- |
+| `simplify(f)` | like terms collected, rational functions cancelled, sin(u)² + cos(u)² reduced |
+| `expand(f)` | products and integer powers multiplied out |
+| `factor(f)` | a product of irreducible polynomials over the rationals |
+| `collect(f, x)` | terms grouped by powers of `x` |
+| `cancel(f)` | one quotient of polynomials without common factors |
+| `apart(f, x)` | partial fractions in `x` |
+| `together(f)` | one fraction over a common denominator |
+| `refine(f, assumptions=a)` | `f` under the facts in `a` |
+
+`with_assumption(make_assumption_context(default_arena()), positive(x))`
+builds a context with the fact x > 0. `positive`, `nonnegative`, `negative`,
+`nonzero`, `real_valued`, `integer_valued` and `rational_valued` state facts
+about an expression. `simplify`, `refine`, `expand`, `factor` and `diff`
+accept `assumptions=`.
