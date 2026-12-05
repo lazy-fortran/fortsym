@@ -35,9 +35,7 @@ module fortsym
     use fortsym_solve_adapter, only: calculate_solve
     use fortsym_linsolve_adapter, only: calculate_linsolve
     use fortsym_matrix_adapter, only: calculate_matrix_det, calculate_matrix_rank, &
-        calculate_matrix_inverse, calculate_matrix_transpose, &
-        calculate_matrix_add, calculate_matrix_negate, calculate_matrix_divide, &
-        calculate_matrix_null_space, calculate_matrix_rref, &
+        calculate_matrix_inverse, calculate_matrix_null_space, calculate_matrix_rref, &
         calculate_matrix_multiply, calculate_matrix_minor
     use fortsym_complexdom, only: complex_re_part => re_part, &
         complex_im_part => im_part, complex_conjugate => conjugate, &
@@ -281,9 +279,8 @@ module fortsym
     public :: context_t, current_arena
     public :: subs, diff, integrate, limit, summation, product, simplify, refine, &
         expand, factor, cancel, apart, together, collect, &
-        series, series_coeff, solve, linsolve, det, minor, rank, inv, matrix_transpose, &
-        nullspace, rref, matrix_multiply, matrix_add, matrix_subtract, &
-        matrix_negate, matrix_divide, operation_count, free_symbols
+        series, series_coeff, solve, linsolve, det, minor, rank, inv, &
+        nullspace, rref, matmul, operation_count, free_symbols
     public :: re_part, im_part, conjugate, arg_of, abs_of, complex_expand
     public :: kernel_spec_t, emit_kernel, kernel, KERNEL_SUBROUTINE
     public :: write(formatted)
@@ -466,6 +463,12 @@ module fortsym
     interface integrate
         module procedure integrate_indefinite, integrate_definite
     end interface integrate
+
+    !> The matrix product of two arrays of expressions. Numeric arrays keep
+    !> the intrinsic matmul.
+    interface matmul
+        module procedure matmul_expr
+    end interface matmul
 
     !> `product(f, k, a, b)`, the product of f over k = a, ..., b. Arrays keep
     !> the intrinsic product.
@@ -844,7 +847,7 @@ contains
     !> Return the exact determinant of a dense matrix represented as nested
     !> `List` expressions. The matrix owner rejects ragged, empty, and
     !> non-square forms explicitly.
-    function det(expression) result(result)
+    function det_result(expression) result(result)
         type(expr_t), intent(in) :: expression
         type(engine_result_t) :: result
         logical :: ok
@@ -868,12 +871,12 @@ contains
         else
             result%ok = .true.
         end if
-    end function det
+    end function det_result
 
     !> Return the exact determinant after deleting one one-based row and
     !> column. The native facade uses Fortran indexing; C and SymPy adapters
     !> translate their zero-based indices at their boundaries.
-    function minor(expression, row, column) result(result)
+    function minor_result(expression, row, column) result(result)
         type(expr_t), intent(in) :: expression
         integer, intent(in) :: row, column
         type(engine_result_t) :: result
@@ -900,12 +903,12 @@ contains
         else
             result%ok = .true.
         end if
-    end function minor
+    end function minor_result
 
     !> Return the exact rank of a dense matrix represented as nested `List`
     !> expressions. The native RREF owner decides literal exact pivots and
     !> refuses malformed or over-bounded inputs.
-    function rank(expression) result(result)
+    function rank_result(expression) result(result)
         type(expr_t), intent(in) :: expression
         type(engine_result_t) :: result
         logical :: ok
@@ -929,11 +932,11 @@ contains
         else
             result%ok = .true.
         end if
-    end function rank
+    end function rank_result
 
     !> Return the exact inverse of a dense matrix represented as nested `List`
     !> expressions. Singular matrices and malformed forms are refused.
-    function inv(expression) result(result)
+    function inv_result(expression) result(result)
         type(expr_t), intent(in) :: expression
         type(engine_result_t) :: result
         logical :: ok
@@ -957,153 +960,10 @@ contains
         else
             result%ok = .true.
         end if
-    end function inv
-
-    !> Transpose a dense matrix represented as nested `List` expressions.
-    function matrix_transpose(expression) result(result)
-        type(expr_t), intent(in) :: expression
-        type(engine_result_t) :: result
-        logical :: ok
-        character(:), allocatable :: why
-
-        if (.not. is_valid(expression)) then
-            call report_failure(result, "matrix_transpose: invalid expression")
-            return
-        end if
-        call calculate_matrix_transpose( &
-            expression%a, expression, result%value, ok, why)
-        if (.not. ok) then
-            call report_failure(result, why)
-        else
-            result%ok = .true.
-        end if
-    end function matrix_transpose
-
-    !> Add two dense matrices with equal shape.
-    function matrix_add(left, right) result(result)
-        type(expr_t), intent(in) :: left, right
-        type(engine_result_t) :: result
-        logical :: ok
-        character(:), allocatable :: why
-        type(native_engine_t) :: engine
-
-        if (.not. is_valid(left) .or. .not. is_valid(right)) then
-            call report_failure(result, "matrix_add: invalid expression")
-            return
-        end if
-        if (.not. same_arena(left, right)) then
-            call report_failure(result, &
-                "matrix_add: expressions belong to different arenas")
-            return
-        end if
-        if (use_default_engine(left)) then
-            call calculate_matrix_add( &
-                left%a, default_engine, left, right, result%value, ok, why)
-        else
-            engine = make_native_engine(left%a)
-            call calculate_matrix_add( &
-                left%a, engine, left, right, result%value, ok, why)
-        end if
-        if (.not. ok) then
-            call report_failure(result, why)
-        else
-            result%ok = .true.
-        end if
-    end function matrix_add
-
-    !> Subtract two dense matrices with equal shape.
-    function matrix_subtract(left, right) result(result)
-        type(expr_t), intent(in) :: left, right
-        type(engine_result_t) :: result
-        logical :: ok
-        character(:), allocatable :: why
-        type(native_engine_t) :: engine
-
-        if (.not. is_valid(left) .or. .not. is_valid(right)) then
-            call report_failure(result, "matrix_subtract: invalid expression")
-            return
-        end if
-        if (.not. same_arena(left, right)) then
-            call report_failure(result, &
-                "matrix_subtract: expressions belong to different arenas")
-            return
-        end if
-        if (use_default_engine(left)) then
-            call calculate_matrix_add( &
-                left%a, default_engine, left, right, result%value, ok, why, .true.)
-        else
-            engine = make_native_engine(left%a)
-            call calculate_matrix_add( &
-                left%a, engine, left, right, result%value, ok, why, .true.)
-        end if
-        if (.not. ok) then
-            call report_failure(result, why)
-        else
-            result%ok = .true.
-        end if
-    end function matrix_subtract
-
-    !> Negate a dense matrix.
-    function matrix_negate(expression) result(result)
-        type(expr_t), intent(in) :: expression
-        type(engine_result_t) :: result
-        logical :: ok
-        character(:), allocatable :: why
-        type(native_engine_t) :: engine
-
-        if (.not. is_valid(expression)) then
-            call report_failure(result, "matrix_negate: invalid expression")
-            return
-        end if
-        if (use_default_engine(expression)) then
-            call calculate_matrix_negate( &
-                expression%a, default_engine, expression, result%value, ok, why)
-        else
-            engine = make_native_engine(expression%a)
-            call calculate_matrix_negate( &
-                expression%a, engine, expression, result%value, ok, why)
-        end if
-        if (.not. ok) then
-            call report_failure(result, why)
-        else
-            result%ok = .true.
-        end if
-    end function matrix_negate
-
-    !> Divide a dense matrix by a scalar expression.
-    function matrix_divide(matrix, scalar) result(result)
-        type(expr_t), intent(in) :: matrix, scalar
-        type(engine_result_t) :: result
-        logical :: ok
-        character(:), allocatable :: why
-        type(native_engine_t) :: engine
-
-        if (.not. is_valid(matrix) .or. .not. is_valid(scalar)) then
-            call report_failure(result, "matrix_divide: invalid expression")
-            return
-        end if
-        if (.not. same_arena(matrix, scalar)) then
-            call report_failure(result, &
-                "matrix_divide: expressions belong to different arenas")
-            return
-        end if
-        if (use_default_engine(matrix)) then
-            call calculate_matrix_divide( &
-                matrix%a, default_engine, matrix, scalar, result%value, ok, why)
-        else
-            engine = make_native_engine(matrix%a)
-            call calculate_matrix_divide( &
-                matrix%a, engine, matrix, scalar, result%value, ok, why)
-        end if
-        if (.not. ok) then
-            call report_failure(result, why)
-        else
-            result%ok = .true.
-        end if
-    end function matrix_divide
+    end function inv_result
 
     !> Return a bounded exact basis for the right null space of a dense matrix.
-    function nullspace(expression) result(result)
+    function nullspace_result(expression) result(result)
         type(expr_t), intent(in) :: expression
         type(engine_result_t) :: result
         logical :: ok
@@ -1120,10 +980,10 @@ contains
         else
             result%ok = .true.
         end if
-    end function nullspace
+    end function nullspace_result
 
     !> Return a bounded exact reduced matrix and zero-based pivot columns.
-    function rref(expression) result(result)
+    function rref_result(expression) result(result)
         type(expr_t), intent(in) :: expression
         type(engine_result_t) :: result
         logical :: ok
@@ -1140,10 +1000,10 @@ contains
         else
             result%ok = .true.
         end if
-    end function rref
+    end function rref_result
 
     !> Multiply dense matrices or scale a dense matrix by a scalar.
-    function matrix_multiply(left, right) result(result)
+    function matrix_multiply_result(left, right) result(result)
         type(expr_t), intent(in) :: left, right
         type(engine_result_t) :: result
         logical :: ok
@@ -1172,7 +1032,7 @@ contains
         else
             result%ok = .true.
         end if
-    end function matrix_multiply
+    end function matrix_multiply_result
 
     !> Return the native three-valued zero verdict for an expression.
     !> VERDICT_TRUE means proved zero, VERDICT_FALSE means proved nonzero, and
@@ -1762,6 +1622,145 @@ contains
         value = value_of("complex_expand", &
             complex_expand_result(expression, assumptions), ok, message)
     end function complex_expand
+
+    ! ------------------------------------------------------------ matrices --
+    !
+    ! A matrix is a rank-2 array of expressions. Sums, scalar multiples and
+    ! quotients are elementwise operators, and the intrinsic transpose applies.
+
+    function det(matrix, ok, message) result(value)
+        type(expr_t), intent(in) :: matrix(:, :)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("det", det_result(as_list(matrix)), ok, message)
+    end function det
+
+    !> The minor of `matrix` without row `row` and column `column`.
+    function minor(matrix, row, column, ok, message) result(value)
+        type(expr_t), intent(in) :: matrix(:, :)
+        integer, intent(in) :: row, column
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("minor", minor_result(as_list(matrix), row, column), ok, &
+            message)
+    end function minor
+
+    integer function rank(matrix, ok, message)
+        type(expr_t), intent(in) :: matrix(:, :)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        rank = -1
+        value = value_of("rank", rank_result(as_list(matrix)), ok, message)
+        if (is_valid(value)) rank = int(value%int_value())
+    end function rank
+
+    function inv(matrix, ok, message) result(inverse)
+        type(expr_t), intent(in) :: matrix(:, :)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t), allocatable :: inverse(:, :)
+
+        inverse = as_matrix(value_of("inv", inv_result(as_list(matrix)), ok, message), &
+            size(matrix, 1), size(matrix, 2))
+    end function inv
+
+    !> A basis of the null space as the columns of the result.
+    function nullspace(matrix, ok, message) result(basis)
+        type(expr_t), intent(in) :: matrix(:, :)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t), allocatable :: basis(:, :)
+        type(expr_t) :: vectors, vector
+        integer :: i, j
+
+        vectors = value_of("nullspace", nullspace_result(as_list(matrix)), ok, message)
+        if (.not. is_valid(vectors)) then
+            allocate (basis(size(matrix, 2), 0))
+            return
+        end if
+        allocate (basis(size(matrix, 2), vectors%nargs()))
+        do j = 1, vectors%nargs()
+            vector = vectors%arg(j)
+            do i = 1, size(matrix, 2)
+                basis(i, j) = vector%arg(i)
+            end do
+        end do
+    end function nullspace
+
+    !> The reduced row echelon form. `pivots` receives the pivot columns.
+    function rref(matrix, pivots, ok, message) result(reduced)
+        type(expr_t), intent(in) :: matrix(:, :)
+        integer, allocatable, intent(out), optional :: pivots(:)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t), allocatable :: reduced(:, :)
+        type(expr_t) :: pair, columns, pivot
+        integer :: k
+
+        pair = value_of("rref", rref_result(as_list(matrix)), ok, message)
+        if (.not. is_valid(pair)) then
+            allocate (reduced(size(matrix, 1), size(matrix, 2)))
+            if (present(pivots)) allocate (pivots(0))
+            return
+        end if
+        reduced = as_matrix(pair%arg(1), size(matrix, 1), size(matrix, 2))
+        if (present(pivots)) then
+            columns = pair%arg(2)
+            allocate (pivots(columns%nargs()))
+            do k = 1, columns%nargs()
+                ! The engine counts columns from zero.
+                pivot = columns%arg(k)
+                pivots(k) = int(pivot%int_value()) + 1
+            end do
+        end if
+    end function rref
+
+    function matmul_expr(left, right) result(product)
+        type(expr_t), intent(in) :: left(:, :), right(:, :)
+        type(expr_t), allocatable :: product(:, :)
+
+        if (size(left, 2) /= size(right, 1)) error stop "matmul: inner dimensions differ"
+        product = as_matrix(value_of("matmul", &
+            matrix_multiply_result(as_list(left), as_list(right))), &
+            size(left, 1), size(right, 2))
+    end function matmul_expr
+
+    !> The nested List(List(...), ...) that the matrix engine reads.
+    function as_list(matrix) result(list)
+        type(expr_t), intent(in) :: matrix(:, :)
+        type(expr_t) :: list
+        type(expr_t) :: rows(size(matrix, 1))
+        integer :: i
+
+        if (size(matrix) == 0) error stop "matrix: no entries"
+        do i = 1, size(matrix, 1)
+            rows(i) = func("List", matrix(i, :))
+        end do
+        list = func("List", rows)
+    end function as_list
+
+    function as_matrix(list, rows, columns) result(matrix)
+        type(expr_t), intent(in) :: list
+        integer, intent(in) :: rows, columns
+        type(expr_t), allocatable :: matrix(:, :)
+        type(expr_t) :: row
+        integer :: i, j
+
+        allocate (matrix(rows, columns))
+        if (.not. is_valid(list)) return
+        do i = 1, rows
+            row = list%arg(i)
+            do j = 1, columns
+                matrix(i, j) = row%arg(j)
+            end do
+        end do
+    end function as_matrix
 
     subroutine settle(operation, good, why, ok, message)
         character(*), intent(in) :: operation
