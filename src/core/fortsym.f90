@@ -45,6 +45,13 @@ module fortsym
         complex_expand_expr => complex_expand
     use fortsym_kernel, only: kernel_spec_t, emit_kernel, kernel, KERNEL_SUBROUTINE
     use fortsym_print, only: print_expr
+    use fortsym_integrate_adapter, only: verified_antiderivative
+    use fortsym_defint, only: definite_integral
+    use fortsym_limits, only: limit_value_t, limit_point_t, finite_point, &
+        plus_infinity, minus_infinity, limit_of, LIMIT_FINITE, LIMIT_PLUS_INF, &
+        FROM_BELOW, TWO_SIDED, FROM_ABOVE
+    use fortsym_sums, only: sum_closed_form, product_closed_form
+    use fortsym_poly, only: poly_together, poly_cancel, poly_apart, poly_collect
     use fortsym_backend, only: BACKEND_PROTOCOL_VERSION, EXPRESSION_SCHEMA, &
         BACKEND_PROVED, BACKEND_DISPROVED, BACKEND_UNKNOWN, &
         backend_evidence_t, backend_result_t, backend_status_name, &
@@ -272,7 +279,8 @@ module fortsym
         rational_valued, integer_valued, positive_integer, algebraic_valued
     public :: str, chars, itoa, indexed, words
     public :: context_t, current_arena
-    public :: subs, subs_many, diff, simplify, refine, expand, factor, &
+    public :: subs, diff, integrate, limit, summation, product, simplify, refine, &
+        expand, factor, cancel, apart, together, collect, &
         series, series_coeff, solve, linsolve, det, minor, rank, inv, matrix_transpose, &
         nullspace, rref, matrix_multiply, matrix_add, matrix_subtract, &
         matrix_negate, matrix_divide, operation_count, free_symbols
@@ -442,6 +450,29 @@ module fortsym
         module procedure assign_character
     end interface assignment(=)
 
+    !> `subs(f, x, a)` replaces one expression, `subs(f, [x, y], [a, b])`
+    !> several at once.
+    interface subs
+        module procedure subs_one, subs_list
+    end interface subs
+
+    !> `diff(f, x)` and the `n`-th derivative `diff(f, x, n)`.
+    interface diff
+        module procedure diff_once, diff_order
+    end interface diff
+
+    !> The antiderivative `integrate(f, x)` and the definite integral
+    !> `integrate(f, x, a, b)`.
+    interface integrate
+        module procedure integrate_indefinite, integrate_definite
+    end interface integrate
+
+    !> `product(f, k, a, b)`, the product of f over k = a, ..., b. Arrays keep
+    !> the intrinsic product.
+    interface product
+        module procedure product_expr
+    end interface product
+
     !> `print *, f` and `write (unit, *) f` print the expression.
     interface write(formatted)
         module procedure write_expr
@@ -466,7 +497,7 @@ contains
     end function default_arena
 
     !> Replace one expression structurally.
-    function subs(expression, old, new) result(result)
+    function subs_result(expression, old, new) result(result)
         type(expr_t), intent(in) :: expression, old, new
         type(engine_result_t) :: result
 
@@ -494,11 +525,11 @@ contains
         else
             result%ok = .true.
         end if
-    end function subs
+    end function subs_result
 
     !> Replace all old expressions simultaneously. Replacement expressions are
     !> not revisited, so swaps and coupled replacements do not cascade.
-    function subs_many(expression, old, new) result(result)
+    function subs_many_result(expression, old, new) result(result)
         type(expr_t), intent(in) :: expression, old(:), new(:)
         type(engine_result_t) :: result
         integer :: k
@@ -532,12 +563,12 @@ contains
         else
             result%ok = .true.
         end if
-    end function subs_many
+    end function subs_many_result
 
     !> Differentiate and simplify through the native engine in the expression's
     !> arena. The low-level fortsym_diff module remains available when callers
     !> specifically need the unsimplified derivative DAG.
-    function diff(expression, variable, assumptions) result(result)
+    function diff_result(expression, variable, assumptions) result(result)
         type(expr_t), intent(in) :: expression, variable
         type(assumption_context_t), optional, target, intent(in) :: assumptions
         type(engine_result_t) :: result
@@ -566,10 +597,10 @@ contains
             engine = make_native_engine(expression%a)
         end if
         result = engine%diff(expression, variable)
-    end function diff
+    end function diff_result
 
     !> Simplify an expression with the native engine in its owning arena.
-    function simplify(expression, assumptions) result(result)
+    function simplify_result(expression, assumptions) result(result)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
         type(engine_result_t) :: result
@@ -595,22 +626,22 @@ contains
             engine = make_native_engine(expression%a)
         end if
         result = engine%simplify(expression)
-    end function simplify
+    end function simplify_result
 
     !> Refine an expression under an explicit assumption context. The native
     !> simplifier owns the guarded rewrite rules; refine is the named facade
     !> entry point for callers who are supplying domain facts.
-    function refine(expression, assumptions) result(result)
+    function refine_result(expression, assumptions) result(result)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
         type(engine_result_t) :: result
 
         if (present(assumptions)) then
-            result = simplify(expression, assumptions)
+            result = simplify_result(expression, assumptions)
         else
-            result = simplify(expression)
+            result = simplify_result(expression)
         end if
-    end function refine
+    end function refine_result
 
     !> Count operation occurrences using the same tree semantics as SymPy's
     !> count_ops. This is structural and does not simplify the expression.
@@ -631,7 +662,7 @@ contains
     end subroutine free_symbols
 
     !> Expand an expression with the native engine in its owning arena.
-    function expand(expression, assumptions) result(result)
+    function expand_result(expression, assumptions) result(result)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
         type(engine_result_t) :: result
@@ -657,10 +688,10 @@ contains
             engine = make_native_engine(expression%a)
         end if
         result = engine%expand(expression)
-    end function expand
+    end function expand_result
 
     !> Factor an expression with the native engine in its owning arena.
-    function factor(expression, assumptions) result(result)
+    function factor_result(expression, assumptions) result(result)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
         type(engine_result_t) :: result
@@ -686,12 +717,12 @@ contains
             engine = make_native_engine(expression%a)
         end if
         result = engine%factor(expression)
-    end function factor
+    end function factor_result
 
     !> Return the bounded Taylor polynomial through the requested highest
     !> degree. The result has no order term; unsupported singular or opaque
     !> derivative cases are reported through the common engine result.
-    function series(expression, variable, point, order) result(result)
+    function series_result(expression, variable, point, order) result(result)
         type(expr_t), intent(in) :: expression, variable, point
         integer, intent(in) :: order
         type(engine_result_t) :: result
@@ -716,10 +747,10 @@ contains
             return
         end if
         result%ok = .true.
-    end function series
+    end function series_result
 
     !> Return the exact Taylor coefficient of (variable-point)**order.
-    function series_coeff(expression, variable, point, order) result(result)
+    function series_coeff_result(expression, variable, point, order) result(result)
         type(expr_t), intent(in) :: expression, variable, point
         integer, intent(in) :: order
         type(engine_result_t) :: result
@@ -744,13 +775,13 @@ contains
             return
         end if
         result%ok = .true.
-    end function series_coeff
+    end function series_coeff_result
 
     !> Solve one equation for one symbol. `roots(1:root_count)` contains the
     !> distinct verified roots; the allocated tail, when present, is internal
     !> solver storage and must not be read. A bare expression is treated as a
     !> residual; an Equal(lhs, rhs) relation becomes lhs-rhs.
-    subroutine solve(expression, variable, roots, root_count, ok, why)
+    subroutine solve_roots(expression, variable, roots, root_count, ok, why)
         type(expr_t), intent(in) :: expression, variable
         type(expr_t), allocatable, intent(out) :: roots(:)
         integer, intent(out) :: root_count
@@ -780,14 +811,14 @@ contains
             call calculate_solve(expression%a, engine, expression, variable, &
                 roots, root_count, ok, why)
         end if
-    end subroutine solve
+    end subroutine solve_roots
 
     !> Solve one square exact linear system with one right-hand side.
     !> `values` contains the verified solution in variable order. This
     !> facade intentionally exposes only the invertible rational fragment;
     !> symbolic coefficients, singular systems, and non-square systems are
     !> reported through `ok` and `why`.
-    subroutine linsolve(matrix, right_hand_side, values, ok, why)
+    subroutine linsolve_roots(matrix, right_hand_side, values, ok, why)
         type(expr_t), intent(in) :: matrix(:, :), right_hand_side(:)
         type(expr_t), allocatable, intent(out) :: values(:)
         logical, intent(out) :: ok
@@ -808,7 +839,7 @@ contains
             call calculate_linsolve( &
                 engine, matrix, right_hand_side, values, ok, why)
         end if
-    end subroutine linsolve
+    end subroutine linsolve_roots
 
     !> Return the exact determinant of a dense matrix represented as nested
     !> `List` expressions. The matrix owner rejects ragged, empty, and
@@ -1240,61 +1271,539 @@ contains
     end function complex_operation
 
     !> Return the real part under the supported complex-domain rules.
-    function re_part(expression, assumptions) result(result)
+    function re_part_result(expression, assumptions) result(result)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
         type(engine_result_t) :: result
 
         result = complex_operation(expression, assumptions, 1)
-    end function re_part
+    end function re_part_result
 
     !> Return the imaginary part under the supported complex-domain rules.
-    function im_part(expression, assumptions) result(result)
+    function im_part_result(expression, assumptions) result(result)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
         type(engine_result_t) :: result
 
         result = complex_operation(expression, assumptions, 2)
-    end function im_part
+    end function im_part_result
 
     !> Return the structural complex conjugate under the supported rules.
-    function conjugate(expression, assumptions) result(result)
+    function conjugate_result(expression, assumptions) result(result)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
         type(engine_result_t) :: result
 
         result = complex_operation(expression, assumptions, 3)
-    end function conjugate
+    end function conjugate_result
 
     !> Return the principal argument under the supported branch rules.
-    function arg_of(expression, assumptions) result(result)
+    function arg_of_result(expression, assumptions) result(result)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
         type(engine_result_t) :: result
 
         result = complex_operation(expression, assumptions, 4)
-    end function arg_of
+    end function arg_of_result
 
     !> Return the modulus under the supported complex-domain rules.
-    function abs_of(expression, assumptions) result(result)
+    function abs_of_result(expression, assumptions) result(result)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
         type(engine_result_t) :: result
 
         result = complex_operation(expression, assumptions, 5)
-    end function abs_of
+    end function abs_of_result
 
     !> Return the rectangular complex expansion under the supported rules.
-    function complex_expand(expression, assumptions) result(result)
+    function complex_expand_result(expression, assumptions) result(result)
         type(expr_t), intent(in) :: expression
         type(assumption_context_t), optional, target, intent(in) :: assumptions
         type(engine_result_t) :: result
 
         result = complex_operation(expression, assumptions, 6)
-    end function complex_expand
+    end function complex_expand_result
 
     !> Assigning text creates one symbol in the default arena. Text is never
     !> parsed as an expression.
+    ! ------------------------------------------------ expression-valued API --
+    !
+    ! Each function returns the resulting expression. When the operation
+    ! fails, it stops with the reason, unless the caller passes `ok`, which is
+    ! then false, and `message`, which then holds the reason. `condition`
+    ! receives a validity condition, for example that a cancelled denominator
+    ! is nonzero, and is empty when there is none.
+
+    function value_of(operation, result, ok, message, condition) result(value)
+        character(*), intent(in) :: operation
+        type(engine_result_t), intent(in) :: result
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message, condition
+        type(expr_t) :: value
+
+        if (present(condition)) then
+            condition = ""
+            if (result%conditional) condition = chars(result%condition)
+        end if
+        value = checked(operation, result%value, result%ok, chars(result%message), &
+            ok, message)
+    end function value_of
+
+    function checked(operation, value, good, why, ok, message) result(checked_value)
+        character(*), intent(in) :: operation, why
+        type(expr_t), intent(in) :: value
+        logical, intent(in) :: good
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: checked_value
+
+        if (present(ok)) ok = good
+        if (present(message)) message = ""
+        if (good) then
+            checked_value = value
+            return
+        end if
+        if (.not. present(ok)) error stop operation // ": " // why
+        if (present(message)) message = why
+        checked_value = expr_t()
+    end function checked
+
+    function subs_one(expression, old, new, ok, message) result(value)
+        type(expr_t), intent(in) :: expression, old, new
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("subs", subs_result(expression, old, new), ok, message)
+    end function subs_one
+
+    function subs_list(expression, old, new, ok, message) result(value)
+        type(expr_t), intent(in) :: expression, old(:), new(:)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("subs", subs_many_result(expression, old, new), ok, message)
+    end function subs_list
+
+    function diff_once(expression, variable, assumptions, ok, message) result(value)
+        type(expr_t), intent(in) :: expression, variable
+        type(assumption_context_t), optional, target, intent(in) :: assumptions
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("diff", diff_result(expression, variable, assumptions), &
+            ok, message)
+    end function diff_once
+
+    function diff_order(expression, variable, order, assumptions, ok, message) &
+            result(value)
+        type(expr_t), intent(in) :: expression, variable
+        integer, intent(in) :: order
+        type(assumption_context_t), optional, target, intent(in) :: assumptions
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+        type(engine_result_t) :: step
+        integer :: k
+
+        if (order < 0) error stop "diff: negative order"
+        value = expression
+        do k = 1, order
+            step = diff_result(value, variable, assumptions)
+            value = value_of("diff", step, ok, message)
+            if (.not. step%ok) return
+        end do
+        if (present(ok)) ok = .true.
+        if (present(message)) message = ""
+    end function diff_order
+
+    function integrate_indefinite(expression, variable, ok, message) result(value)
+        type(expr_t), intent(in) :: expression, variable
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+        type(expr_t) :: antiderivative
+        logical :: good
+        character(:), allocatable :: why
+
+        call require_pair("integrate", expression, variable)
+        call verified_antiderivative(expression%a, expression, variable, &
+            antiderivative, good, why)
+        value = checked("integrate", antiderivative, good, reason(why), ok, message)
+    end function integrate_indefinite
+
+    function integrate_definite(expression, variable, lower, upper, ok, message) &
+            result(value)
+        type(expr_t), intent(in) :: expression, variable, lower, upper
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+        type(expr_t) :: integral
+        logical :: good
+        character(:), allocatable :: why
+
+        call require_pair("integrate", expression, variable)
+        call require_pair("integrate", expression, lower)
+        call require_pair("integrate", expression, upper)
+        call definite_integral(expression%a, expression, variable, lower, upper, &
+            integral, good, why)
+        value = checked("integrate", integral, good, reason(why), ok, message)
+    end function integrate_definite
+
+    !> The limit of `expression` as `variable` approaches `point`, which may
+    !> be `oo_expr()` or `-oo_expr()`. `dir` is "+" from above, "-" from below
+    !> and "+-" from both sides, the default. An infinite limit is returned as
+    !> `oo_expr()` or `-oo_expr()`.
+    function limit(expression, variable, point, dir, ok, message) result(value)
+        type(expr_t), intent(in) :: expression, variable, point
+        character(*), intent(in), optional :: dir
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+        type(limit_point_t) :: target_point
+        type(limit_value_t) :: found
+        type(expr_t) :: infinity
+        integer :: direction
+        logical :: good
+        character(:), allocatable :: why
+
+        call require_pair("limit", expression, variable)
+        call require_pair("limit", expression, point)
+        direction = TWO_SIDED
+        if (present(dir)) then
+            select case (dir)
+            case ("+")
+                direction = FROM_ABOVE
+            case ("-")
+                direction = FROM_BELOW
+            case ("+-")
+                direction = TWO_SIDED
+            case default
+                error stop "limit: dir must be ""+"", ""-"" or ""+-"""
+            end select
+        end if
+        infinity = oo_expr(expression%a)
+        if (point == infinity) then
+            target_point = plus_infinity()
+        else if (point == -infinity) then
+            target_point = minus_infinity()
+        else
+            target_point = finite_point(point)
+        end if
+        found = limit_of(expression%a, expression, variable, target_point, direction, &
+            good, why)
+        select case (found%kind)
+        case (LIMIT_FINITE)
+            value = found%value
+        case (LIMIT_PLUS_INF)
+            value = infinity
+        case default
+            value = -infinity
+        end select
+        value = checked("limit", value, good, reason(why), ok, message)
+    end function limit
+
+    !> The sum of `expression` over `index` = `lower`, ..., `upper` in closed form.
+    function summation(expression, index, lower, upper, ok, message) result(value)
+        type(expr_t), intent(in) :: expression, index, lower, upper
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+        logical :: good
+        character(:), allocatable :: why
+
+        call require_pair("summation", expression, index)
+        value = sum_closed_form(expression%a, expression, index, lower, upper, good, why)
+        value = checked("summation", value, good, reason(why), ok, message)
+    end function summation
+
+    function product_expr(expression, index, lower, upper, ok, message) result(value)
+        type(expr_t), intent(in) :: expression, index, lower, upper
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+        logical :: good
+        character(:), allocatable :: why
+
+        call require_pair("product", expression, index)
+        value = product_closed_form(expression%a, expression, index, lower, upper, &
+            good, why)
+        value = checked("product", value, good, reason(why), ok, message)
+    end function product_expr
+
+    function simplify(expression, assumptions, ok, message, condition) result(value)
+        type(expr_t), intent(in) :: expression
+        type(assumption_context_t), optional, target, intent(in) :: assumptions
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message, condition
+        type(expr_t) :: value
+
+        value = value_of("simplify", simplify_result(expression, assumptions), ok, &
+            message, condition)
+    end function simplify
+
+    function refine(expression, assumptions, ok, message) result(value)
+        type(expr_t), intent(in) :: expression
+        type(assumption_context_t), optional, target, intent(in) :: assumptions
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("refine", refine_result(expression, assumptions), ok, message)
+    end function refine
+
+    function expand(expression, assumptions, ok, message) result(value)
+        type(expr_t), intent(in) :: expression
+        type(assumption_context_t), optional, target, intent(in) :: assumptions
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("expand", expand_result(expression, assumptions), ok, message)
+    end function expand
+
+    function factor(expression, assumptions, ok, message, condition) result(value)
+        type(expr_t), intent(in) :: expression
+        type(assumption_context_t), optional, target, intent(in) :: assumptions
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message, condition
+        type(expr_t) :: value
+
+        value = value_of("factor", factor_result(expression, assumptions), ok, &
+            message, condition)
+    end function factor
+
+    !> The rational function as one quotient of polynomials without common
+    !> factors.
+    function cancel(expression, ok, message) result(value)
+        type(expr_t), intent(in) :: expression
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+        logical :: good
+        character(:), allocatable :: why
+
+        call require_valid("cancel", expression)
+        call poly_cancel(expression%a, expression, value, good, why)
+        value = checked("cancel", value, good, reason(why), ok, message)
+    end function cancel
+
+    !> Partial fractions of a rational function in `variable`, or in its only
+    !> symbol when `variable` is absent.
+    function apart(expression, variable, ok, message) result(value)
+        type(expr_t), intent(in) :: expression
+        type(expr_t), intent(in), optional :: variable
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+        logical :: good
+        character(:), allocatable :: why
+
+        call require_valid("apart", expression)
+        if (present(variable)) then
+            call require_pair("apart", expression, variable)
+            call poly_apart(expression%a, expression, variable, .true., value, good, why)
+        else
+            call poly_apart(expression%a, expression, expression, .false., value, &
+                good, why)
+        end if
+        value = checked("apart", value, good, reason(why), ok, message)
+    end function apart
+
+    !> A sum of fractions as one fraction over a common denominator.
+    function together(expression, ok, message) result(value)
+        type(expr_t), intent(in) :: expression
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+        logical :: good
+        character(:), allocatable :: why
+
+        call require_valid("together", expression)
+        call poly_together(expression%a, expression, value, good, why)
+        value = checked("together", value, good, reason(why), ok, message)
+    end function together
+
+    !> The terms of `expression` grouped by powers of `variable`.
+    function collect(expression, variable, ok, message) result(value)
+        type(expr_t), intent(in) :: expression, variable
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+        logical :: good
+        character(:), allocatable :: why
+
+        call require_pair("collect", expression, variable)
+        call poly_collect(expression%a, expression, variable, value, good, why)
+        value = checked("collect", value, good, reason(why), ok, message)
+    end function collect
+
+    function series(expression, variable, point, order, ok, message) result(value)
+        type(expr_t), intent(in) :: expression, variable, point
+        integer, intent(in) :: order
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("series", series_result(expression, variable, point, order), &
+            ok, message)
+    end function series
+
+    function series_coeff(expression, variable, point, order, ok, message) &
+            result(value)
+        type(expr_t), intent(in) :: expression, variable, point
+        integer, intent(in) :: order
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("series_coeff", &
+            series_coeff_result(expression, variable, point, order), ok, message)
+    end function series_coeff
+
+    !> The distinct verified roots of `equation` in `variable`. A bare
+    !> expression is a residual, `equal(lhs, rhs)` is lhs - rhs.
+    function solve(equation, variable, ok, message) result(roots)
+        type(expr_t), intent(in) :: equation, variable
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t), allocatable :: roots(:)
+        type(expr_t), allocatable :: found(:)
+        integer :: root_count
+        logical :: good
+        character(:), allocatable :: why
+
+        call solve_roots(equation, variable, found, root_count, good, why)
+        call settle("solve", good, why, ok, message)
+        if (good) then
+            roots = found(1:root_count)
+        else
+            allocate (roots(0))
+        end if
+    end function solve
+
+    !> The solution of the linear system `matrix` x = `right_hand_side`.
+    function linsolve(matrix, right_hand_side, ok, message) result(values)
+        type(expr_t), intent(in) :: matrix(:, :), right_hand_side(:)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t), allocatable :: values(:)
+        logical :: good
+        character(:), allocatable :: why
+
+        call linsolve_roots(matrix, right_hand_side, values, good, why)
+        call settle("linsolve", good, why, ok, message)
+        if (.not. good) then
+            if (allocated(values)) deallocate (values)
+            allocate (values(0))
+        end if
+    end function linsolve
+
+    function re_part(expression, assumptions, ok, message) result(value)
+        type(expr_t), intent(in) :: expression
+        type(assumption_context_t), optional, target, intent(in) :: assumptions
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("re_part", re_part_result(expression, assumptions), ok, message)
+    end function re_part
+
+    function im_part(expression, assumptions, ok, message) result(value)
+        type(expr_t), intent(in) :: expression
+        type(assumption_context_t), optional, target, intent(in) :: assumptions
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("im_part", im_part_result(expression, assumptions), ok, message)
+    end function im_part
+
+    function conjugate(expression, assumptions, ok, message) result(value)
+        type(expr_t), intent(in) :: expression
+        type(assumption_context_t), optional, target, intent(in) :: assumptions
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("conjugate", conjugate_result(expression, assumptions), ok, &
+            message)
+    end function conjugate
+
+    function arg_of(expression, assumptions, ok, message) result(value)
+        type(expr_t), intent(in) :: expression
+        type(assumption_context_t), optional, target, intent(in) :: assumptions
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("arg_of", arg_of_result(expression, assumptions), ok, message)
+    end function arg_of
+
+    function abs_of(expression, assumptions, ok, message) result(value)
+        type(expr_t), intent(in) :: expression
+        type(assumption_context_t), optional, target, intent(in) :: assumptions
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("abs_of", abs_of_result(expression, assumptions), ok, message)
+    end function abs_of
+
+    function complex_expand(expression, assumptions, ok, message) result(value)
+        type(expr_t), intent(in) :: expression
+        type(assumption_context_t), optional, target, intent(in) :: assumptions
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: value
+
+        value = value_of("complex_expand", &
+            complex_expand_result(expression, assumptions), ok, message)
+    end function complex_expand
+
+    subroutine settle(operation, good, why, ok, message)
+        character(*), intent(in) :: operation
+        logical, intent(in) :: good
+        character(:), allocatable, intent(in) :: why
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+
+        if (present(ok)) ok = good
+        if (present(message)) message = ""
+        if (good) return
+        if (.not. present(ok)) error stop operation // ": " // reason(why)
+        if (present(message)) message = reason(why)
+    end subroutine settle
+
+    function reason(why) result(text)
+        character(:), allocatable, intent(in) :: why
+        character(:), allocatable :: text
+
+        text = "failed"
+        if (allocated(why)) then
+            if (len(why) > 0) text = why
+        end if
+    end function reason
+
+    subroutine require_valid(operation, expression)
+        character(*), intent(in) :: operation
+        type(expr_t), intent(in) :: expression
+
+        if (.not. is_valid(expression)) error stop operation // ": invalid expression"
+    end subroutine require_valid
+
+    subroutine require_pair(operation, expression, other)
+        character(*), intent(in) :: operation
+        type(expr_t), intent(in) :: expression, other
+
+        call require_valid(operation, expression)
+        call require_valid(operation, other)
+        if (.not. same_arena(expression, other)) error stop operation // &
+            ": expressions belong to different arenas"
+    end subroutine require_pair
+
     subroutine write_expr(e, unit, iotype, v_list, iostat, iomsg)
         class(expr_t), intent(in) :: e
         integer, intent(in) :: unit

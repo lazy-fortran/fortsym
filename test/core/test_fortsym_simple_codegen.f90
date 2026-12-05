@@ -8,7 +8,6 @@ program test_fortsym_simple_codegen
     integer, parameter :: dp = real64
     type(expr_t) :: x, y, expression, roots(2)
     type(kernel_spec_t) :: spec
-    type(engine_result_t) :: result
     character(:), allocatable :: source
     logical :: ok
     integer :: failures
@@ -19,16 +18,11 @@ program test_fortsym_simple_codegen
 
     expression = exp(x*y) + x**2
     roots(1) = expression
-    result = diff(expression, x)
-    call check("facade differentiates generator expression", result%ok, failures)
-    if (result%ok) then
-        roots(2) = result%value
-    else
-        roots(2) = expression
-    end if
-    result = simplify(roots(2))
-    call check("facade simplifies generated derivative", result%ok, failures)
-    if (result%ok) roots(2) = result%value
+    roots(2) = diff(expression, x, ok=ok)
+    call check("facade differentiates generator expression", ok, failures)
+    if (.not. ok) roots(2) = expression
+    roots(2) = simplify(roots(2), ok=ok)
+    call check("facade simplifies generated derivative", ok, failures)
 
     spec%name = str("simple_codegen_kernel")
     spec%mode = KERNEL_SUBROUTINE

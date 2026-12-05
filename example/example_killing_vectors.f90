@@ -53,9 +53,7 @@ program example_killing_vectors
 
     print '(a)', "Killing-vector residuals"
     print '(a)', "  K_ij[partial_z] = 0"
-    checked = simplify(tensor_component(residual, indices))
-    if (.not. checked%ok) error stop "Killing residual simplification failed"
-    print '(a,a)', "  K_yy[partial_x] = ", chars(print_expr(checked%value))
+    print '(a, dt)', "  K_yy[partial_x] = ", simplify(tensor_component(residual, indices))
 
 contains
 

@@ -15,7 +15,8 @@ program example_gps_newtonian_limit
     type(expr_t) :: christoffel_value(SPACETIME_DIM, SPACETIME_DIM, &
         SPACETIME_DIM)
     type(expr_t) :: radial_acceleration, clock_correction
-    type(engine_result_t) :: derivative, checked
+    type(engine_result_t) :: checked
+    type(expr_t) :: derivative
     integer :: signature(SPACETIME_DIM)
 
     arena => default_arena()
@@ -40,10 +41,9 @@ program example_gps_newtonian_limit
 
     christoffel_value = spacetime_christoffel(metric)
     derivative = diff(potential, radius)
-    if (.not. derivative%ok) error stop "potential derivative failed"
-    call assert_zero(christoffel_value(2, 1, 1) - derivative%value, &
+    call assert_zero(christoffel_value(2, 1, 1) - derivative, &
         "radial Christoffel is d_r Phi")
-    radial_acceleration = -derivative%value
+    radial_acceleration = -derivative
     clock_correction = potential - speed**2/2
 
     print '(a)', "GPS weak-field/Newtonian limit (c=1; restore c in SI units)"

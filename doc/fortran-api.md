@@ -675,11 +675,10 @@ operation per operand link; repeated references to an interned child count once
 per written occurrence; canonical reciprocal products count as divisions.
 `expr_t%node_count()` remains the separate shared-DAG node measure.
 
-`subs_many(expression, old, new)` applies paired replacement arrays
-simultaneously. Replacement expressions are not revisited, so swaps and other
-coupled replacements do not cascade. It returns the same `engine_result_t`
-status contract as `subs`; the arrays must have equal size and belong to the
-expression's arena.
+`subs(expression, old, new)` with arrays `old` and `new` applies the paired
+replacements simultaneously. Replacement expressions are not revisited, so
+swaps and other coupled replacements do not cascade. The arrays must have
+equal size and belong to the expression's arena.
 
 `free_symbols(expression, names)` collects the distinct symbolic names
 reachable from the expression into caller-owned allocatable `names`. Constants
@@ -848,7 +847,7 @@ undefined projections return `nan`; `conjugate(zoo)` remains an applied head.
 The same branch and reality refusals apply to other unsupported expressions.
 
 The main `fortsym` facade exposes the same owner as `re_part`, `im_part`,
-`abs_of`, `conjugate`, `arg_of`, and `complex_expand`, each returning the common `engine_result_t`. The
+`abs_of`, `conjugate`, `arg_of`, and `complex_expand`, each returning the resulting expression. The
 facade creates a local assumption context when none is supplied, while an
 explicit context must belong to the expression's arena. The C ABI and
 `fortsym.sympy` adapter provide the corresponding `re`/`im`/`Abs`/`conjugate`/`arg`/`expand_complex`
@@ -985,25 +984,37 @@ implicit process-global context.
 
 ## Core operations
 
-The easy facade uses the same short names as the owning modules:
+The facade functions return the resulting expression:
 
 ```fortran
-type(engine_result_t) :: result
-
-f = (x + 1) * (x + 2)
-result = subs(f, x, y)
-g = result%value
-result = diff(f, x)
-d = result%value
-result = simplify(f)
-s = result%value
-result = refine(sqrt(x**2), assumptions=positive_x)
-r = result%value
-result = expand(f)
-e = result%value
-result = factor(f)
-p = result%value
+f = (x + 1)*(x + 2)
+g = subs(f, x, y)
+d = diff(f, x)
+d2 = diff(f, x, 2)
+s = simplify(f)
+r = refine(sqrt(x**2), assumptions=positive_x)
+e = expand(f)
+p = factor(f)
+c = cancel((x**2 - 1)/(x - 1))
+q = apart(1/(x**2 - 1), x)
+t = together(1/x + 1/(x + 1))
+k = collect(a*x + b*x, x)
+F = integrate(x*exp(x), x)
+I = integrate(exp(-x), x, num(0), oo_expr())
+L = limit(sin(x)/x, x, num(0))
+S = summation(k**2, k, num(1), n)
+P = product(k, k, num(1), num(5))
+T = series(exp(x), x, num(0), 4)
+roots = solve(x**2 - 2, x)
+values = linsolve(matrix, right_hand_side)
 ```
+
+An operation that cannot produce a result stops with the reason, unless the
+caller passes the optional `ok`, which is then false, and `message`, which then
+holds the reason. `simplify` and `factor` also take `condition`, which receives
+a validity condition such as "cancelled denominator bases must be nonzero"
+and is empty when there is none. `limit` takes `dir="+"`, `"-"` or `"+-"`, the
+default, and returns `oo_expr()` or `-oo_expr()` for an infinite limit.
 
 `diff` is the evaluated native derivative. The `fortsym_diff` module remains
 available for the deliberately unsimplified derivative DAG. Its repeated
@@ -1012,14 +1023,8 @@ Normalize composed constant exponents before low-level differentiation;
 `diff_n(x**(2+1), x, 4)` and `diff_n(x**(1+0), x, 2)` can otherwise emit NaNs
 at `x=0`. The [manual compiled reproducer](reproducers/composed-exponent/README.md)
 retains this open limitation and the independent finite-zero oracle.
-`subs` is structural and simultaneous for its one replacement pair; `subs_many` applies paired arrays
-simultaneously. `simplify`, `refine`, `expand`, and
-`factor` use the native engine in the expression's arena. All six functions
-return the
-same `engine_result_t` as the native engine. `%ok` reports whether the operation
-succeeded, `%value` contains the resulting expression, and `%message` contains a
-diagnostic on refusal. Native conditional results may also populate
-`%conditional` and `%condition`. Use `%value` only after checking `%ok`.
+`subs` is structural and simultaneous. `simplify`, `refine`, `expand`, and
+`factor` use the native engine in the expression's arena.
 
 ## Zero query
 

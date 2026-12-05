@@ -15,7 +15,8 @@ program example_de_sitter
     type(expr_t) :: scalar, cosmological_constant
     type(expr_t) :: vector_value(SPACETIME_DIM), covector_value(SPACETIME_DIM)
     type(expr_t) :: raised_value(SPACETIME_DIM), wave_time
-    type(engine_result_t) :: checked, wave_checked
+    type(engine_result_t) :: checked
+    type(expr_t) :: wave_checked
     integer :: signature(SPACETIME_DIM), i, j
 
     arena => default_arena()
@@ -58,16 +59,13 @@ program example_de_sitter
     end do
     wave_time = spacetime_metric_laplacian(metric, coordinates(1))
     wave_checked = simplify(wave_time + 3*h)
-    if (.not. wave_checked%ok) error stop "de Sitter wave simplification failed"
-    call assert_zero(wave_checked%value, "de Sitter wave operator on time")
+    call assert_zero(wave_checked, "de Sitter wave operator on time")
     print '(a)', "de Sitter flat slicing"
-    checked = simplify(scalar)
-    if (.not. checked%ok) error stop "de Sitter scalar simplification failed"
-    print '(a,a)', "  R = ", chars(print_expr(checked%value))
+    print '(a, dt)', "  R = ", simplify(scalar)
     print '(a,a)', "  Lambda = ", chars(print_expr(cosmological_constant))
     print '(a)', "  G_ab + Lambda g_ab = 0"
     print '(a)', "  sharp(flat(partial_t)) = partial_t"
-    print '(a,a)', "  Box(t) + 3 H = ", chars(print_expr(wave_checked%value))
+    print '(a,a)', "  Box(t) + 3 H = ", chars(print_expr(wave_checked))
 
 contains
 

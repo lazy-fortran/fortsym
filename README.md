@@ -11,12 +11,12 @@ normal build and test run.
 ```fortran
 use fortsym
 type(expr_t) :: x, y, f
-type(engine_result_t) :: dfdx
 
-x = "x"
-y = "y"
+call symbols("x y", x, y)
 f = sin(x*y)**2 + cos(x*y)
-dfdx = diff(f, x)
+print *, "df/dx = ", diff(f, x)
+write (*, '(a)') kernel("f_and_gradient", [f, diff(f, x), diff(f, y)], &
+    args=[x, y], outputs="f fx fy")
 ```
 
 The full program is [`example/doc_quickstart.f90`](example/doc_quickstart.f90).

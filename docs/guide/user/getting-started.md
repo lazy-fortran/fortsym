@@ -24,10 +24,11 @@ shells with the pinned dependency set.
 
 ## First program
 
-`use fortsym` gives the short interface. Assigning a string to an `expr_t`
-makes a named symbol. Arithmetic operators and the elemental functions (`sin`,
-`exp`, `sqrt`, ...) build expressions. `diff` returns an `engine_result_t`
-whose `value` is the simplified derivative.
+`use fortsym` gives the short interface. `call symbols("x y", x, y)` makes
+named symbols. Arithmetic operators and the functions `sin`, `exp`, `sqrt`, ...
+build expressions and act elementwise on arrays. `diff`, `integrate`,
+`simplify` and the other operations return expressions, and `print *` or the
+`dt` edit descriptor prints them.
 
 ```fortran
 {!example/doc_quickstart.f90!}
@@ -39,16 +40,20 @@ whose `value` is the simplified derivative.
 
 `call symbols("x y z", x, y, z)` declares up to eight symbols at once.
 
-## Results and failures
+## Failures
 
-Operations that can fail return `engine_result_t`:
+An operation that cannot produce a result, such as `integrate` without a
+verified antiderivative, stops with the reason. A caller that handles the
+failure itself passes `ok`, which is then false, and `message`, which holds
+the reason:
 
-| Component | Meaning |
-| --- | --- |
-| `ok` | the operation succeeded |
-| `value` | the resulting expression |
-| `verdict` | `VERDICT_TRUE`, `VERDICT_FALSE` or `VERDICT_UNKNOWN` for decisions |
-| `message` | reason for a failure |
+```fortran
+f = integrate(exp(x**2), x, ok=found, message=why)
+if (.not. found) print '(2a)', "no antiderivative: ", why
+```
+
+Decisions such as `zero_test` return an `engine_result_t` with `verdict` set
+to `VERDICT_TRUE`, `VERDICT_FALSE` or `VERDICT_UNKNOWN`.
 
 All expressions live in an arena. The short interface uses one default arena.
 Code that needs independent or concurrent state creates an `arena_t` and passes

@@ -51,10 +51,8 @@ program example_fourier_constitutive_density
     material = fourier_constitutive(cylindrical, density_matrix)
     if (.not. fourier_constitutive_valid(material)) error stop &
         "converted reluctivity was rejected by Fourier owner"
-    checked = simplify(density_matrix(2, 2))
-    if (.not. checked%ok) error stop "density display simplification failed"
     print '(a)', "physical Cartesian reluctivity -> Fourier density"
-    print '(a,a)', "  nu_RR = ", chars(print_expr(checked%value))
+    print '(a, dt)', "  nu_RR = ", simplify(density_matrix(2, 2))
 
 contains
 
