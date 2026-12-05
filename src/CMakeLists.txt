@@ -4,6 +4,7 @@ add_library(fortsym SHARED)
 # each group, one per line, so parallel work rarely collides here.
 target_sources(fortsym PRIVATE
     # C ABI over SymEngine
+    capi/fsym_factor.cpp
     capi/fsym_shim.cpp
     capi/fsym_yacas.cpp
     capi/fortsym_capi.f90

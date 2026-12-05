@@ -89,6 +89,12 @@ w = exp(g) and the leading term of a truncated generalised power series with
 its order bound. No external implementation or tests were adapted. Its oracles
 are the values SymPy 1.14's gruntz() returns for the expressions of its
 test_gruntz.py.
+`src/capi/fsym_factor.cpp` passes a polynomial over Q, with its denominators
+cleared, to FLINT's `fmpz_mpoly_factor` (FLINT 3.6.0, LGPL-3.0-or-later,
+shared linking as `LEGAL.md` requires) and returns the content and the
+irreducible factors. FLINT implements Zassenhaus/van Hoeij for one variable and
+Wang's multivariate Hensel lifting (see the methods table). No FLINT source is
+copied. The oracles are the factorisations SymPy 1.14's factor() returns.
 
 The Gaussian-rational Wolfram serialization is an original composition of the
 existing FLINT component bridge and exact rational arithmetic: a linear minimal
