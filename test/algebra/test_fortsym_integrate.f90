@@ -216,6 +216,16 @@ contains
         call check_against_quadrature("int (x + 1)*sin(x) dx", (x + 1)*sin(x), &
             0.2_dp, 1.2_dp)
         call check_against_quadrature("int x*log(x) dx", x*log(x), 0.2_dp, 1.2_dp)
+        ! Substitution u = g(x): these crashed (log(x)/x) or were refused.
+        call check_against_quadrature("int log(x)/x dx", log(x)/x, 0.2_dp, 1.2_dp)
+        call check_against_quadrature("int 2x/(x**2 + 1) dx", 2*x/(x**2 + 1), &
+            0.2_dp, 1.2_dp)
+        call check_against_quadrature("int x*exp(x**2) dx", x*exp(x**2), 0.2_dp, 1.2_dp)
+        call check_against_quadrature("int x/sqrt(1 - x**2) dx", x/sqrt(1 - x**2), &
+            0.2_dp, 0.8_dp)
+        call check_against_quadrature("int 1/(x*log(x)) dx", 1/(x*log(x)), 1.2_dp, 2.2_dp)
+        call check_against_quadrature("int exp(x)/(1 + exp(x)) dx", exp(x)/(1 + exp(x)), &
+            0.2_dp, 1.2_dp)
         call check_against_quadrature("int sin(x)/exp(-x) dx", sin(x)/exp(-x), &
             0.2_dp, 1.2_dp)
         call check_against_quadrature("int cos(x) dx", cos(x), 0.2_dp, 1.2_dp)
