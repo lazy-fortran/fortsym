@@ -333,8 +333,20 @@ class SympyDifferentialTest(unittest.TestCase):
         self.assertEqual(str(reduced), str(direct))
         reduced.close()
         direct.close()
-        with self.assertRaises(native.UnsupportedOperationError):
-            native.solve_univariate_inequality(native.Gt(native_x**2, 0), native_x)
+        quadratic = native.solve_univariate_inequality(
+            native.Gt(native_x**2 - 1, 0), native_x
+        )
+        quadratic_parsed = oracle.sympify(
+            str(quadratic),
+            locals={**self.locals, "inequality_x": oracle_x, "oo": oracle.oo},
+        )
+        for sample in (-2, -1, oracle.Rational(-1, 2), 0, 1, 2):
+            with self.subTest(sample=sample):
+                self.assertEqual(
+                    bool(quadratic_parsed.subs(oracle_x, sample)),
+                    bool(oracle.Gt(oracle_x**2 - 1, 0).subs(oracle_x, sample)),
+                )
+        quadratic.close()
         with self.assertRaises(native.UnsupportedOperationError):
             native.solve_univariate_inequality(
                 native.Gt(2 * native_x + 3, 0), native_x, relational=False
