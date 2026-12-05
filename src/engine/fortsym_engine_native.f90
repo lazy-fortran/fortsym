@@ -3702,6 +3702,14 @@ contains
                             periodic_ok)
                         if (periodic_ok) out = periodic_constant
                     end if
+                    ! exp(log(c)) = c for every nonzero c; an exact number
+                    ! shows that it is nonzero.
+                    if (a%kind_of(args(1)) == NK_FUNC .and. a%nargs_of(args(1)) == 1) then
+                        if (chars(a%name_of(args(1))) == "log") then
+                            call exact_value(a, a%arg_of(args(1), 1), order, den, exact)
+                            if (exact .and. order /= 0_int64) out = a%arg_of(args(1), 1)
+                        end if
+                    end if
                 end if
             end if
         case ("log")
