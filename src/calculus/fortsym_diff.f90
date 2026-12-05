@@ -18,7 +18,7 @@ module fortsym_diff
         NK_ALGEBRAIC
     use fortsym_exact, only: exact_sub, exact_add, exact_mul, exact_pow
     use fortsym_expr, only: expr_t, sym, num, exact, func, partial, is_valid, &
-        besselj, besseli, besselk, legendrep, legendreq, elliptic_k, elliptic_e, &
+        besselj, besseli, besselk, legendrep, legendreq, elliptic_k, elliptic_e, polylog, &
         operator(+), operator(-), operator(*), operator(/), operator(**), &
         operator(==), sin, cos, tan, exp, log, sqrt, abs, sinh, cosh, tanh
     use fortsym_elliptic_log, only: elliptic_k_log_a, elliptic_k_log_b
@@ -233,6 +233,19 @@ contains
         ! opaque applied-function name.
         if (name == "partial" .and. e%nargs() == 2) then
             d = partial(diff_node(e%arg(1), v), e%arg(2))
+            return
+        end if
+
+        ! Differentiating the series Li_s(z) = sum z**k/k**s (DLMF 25.12.10)
+        ! term by term gives d Li_s(z)/dz = Li_(s-1)(z)/z.
+        ! The order keeps the generic partial derivative.
+        if (name == "polylog" .and. e%nargs() == 2) then
+            dx = diff_node(e%arg(1), v)
+            d = num(a, 0)
+            if (.not. is_zero(dx)) d = partial_derivative(e, 1)*dx
+            x = e%arg(2)
+            dx = diff_node(x, v)
+            if (.not. is_zero(dx)) d = d + polylog(e%arg(1) - 1, x)/x*dx
             return
         end if
 
