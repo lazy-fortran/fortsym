@@ -50,6 +50,7 @@ module fortsym
         FROM_BELOW, TWO_SIDED, FROM_ABOVE
     use fortsym_sums, only: sum_closed_form, product_closed_form
     use fortsym_limit_rules, only: limit_by_rules
+    use fortsym_gruntz, only: generalized_series
     use fortsym_infinite_sums, only: infinite_sum
     use fortsym_dsolve, only: dsolve_equation
     use fortsym_poly, only: poly_together, poly_cancel, poly_apart, poly_collect
@@ -1519,8 +1520,26 @@ contains
         character(:), allocatable, intent(out), optional :: message
         type(expr_t) :: value
 
-        value = value_of("series", series_result(expression, variable, point, order), &
-            ok, message)
+        type(engine_result_t) :: taylor
+        type(native_engine_t) :: engine
+        logical :: good
+        character(:), allocatable :: why
+
+        taylor = series_result(expression, variable, point, order)
+        if (.not. taylor%ok .and. is_valid(expression)) then
+            ! Poles, fractional powers and logarithms: the generalised
+            ! expansion of Gruntz's algorithm.
+            engine = make_native_engine(expression%a)
+            value = generalized_series(engine, expression, variable, point, order, &
+                good, why)
+            if (good) then
+                taylor%ok = .true.
+                taylor%value = value
+            else
+                taylor%message = str(chars(taylor%message)//"; generalised series: "//why)
+            end if
+        end if
+        value = value_of("series", taylor, ok, message)
     end function series
 
     function series_coeff(expression, variable, point, order, ok, message) &

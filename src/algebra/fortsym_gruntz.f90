@@ -20,7 +20,7 @@ module fortsym_gruntz
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_ADD, NK_MUL, NK_POW, &
         NK_FUNC, NK_CONST
     use fortsym_string, only: chars, itoa
-    use fortsym_expr, only: expr_t, sym, num, rat, exp, log, sin, cos, &
+    use fortsym_expr, only: expr_t, sym, num, rat, exp, log, sin, cos, oo_expr, &
         operator(+), operator(-), operator(*), operator(/), operator(**), &
         operator(==)
     use fortsym_subs, only: subs
@@ -33,7 +33,7 @@ module fortsym_gruntz
     implicit none
     private
 
-    public :: gruntz_limit
+    public :: gruntz_limit, generalized_series
 
     integer, parameter :: max_depth = 10
     integer, parameter :: orders(3) = [4, 8, 16]
@@ -71,6 +71,55 @@ contains
         ctx%x = x
         r = limit_inf(engine, ctx, f, 0, ok, why)
     end function gruntz_limit
+
+    !> The terms of f in (x - a), or in 1/x for a = oo, with exponents up to
+    !> order: Laurent and Puiseux terms, and log(x - a) in the coefficients.
+    function generalized_series(engine, f, x, a, order, ok, why) result(out)
+        type(native_engine_t), intent(inout) :: engine
+        type(expr_t), intent(in) :: f, x, a
+        integer, intent(in) :: order
+        logical, intent(out) :: ok
+        character(:), allocatable, intent(out) :: why
+        type(expr_t) :: out, w, shifted_f, base, term
+        type(context_t) :: ctx
+        type(series_t) :: s
+        logical :: at_infinity
+        integer :: attempt, k
+
+        ok = .false.
+        out = num(f%a, 0)
+        ctx%x = x
+        w = sym(f%a, "w_series")
+        at_infinity = a == oo_expr(f%a)
+        if (at_infinity) then
+            shifted_f = subs(f, x, 1/w)
+            base = 1/x
+        else
+            shifted_f = subs(f, x, a + w)
+            base = x - a
+        end if
+        shifted_f = prepared(engine, ctx, shifted_f)
+        do attempt = 1, 4
+            ctx%order = (order + 4)*2**attempt
+            call series_of(engine, ctx, shifted_f, w, log(w), s, ok, why)
+            if (.not. ok) return
+            if (.not. s%bounded .or. s%bv > order + tolerance) exit
+        end do
+        if (s%bounded .and. s%bv <= order + tolerance) then
+            ok = .false.
+            why = "the expansion does not reach the requested order"
+            return
+        end if
+        do k = 1, s%n
+            if (s%v(k) > order + tolerance) exit
+            term = subs(s%c(k), log(w), log(base))
+            if (abs(s%v(k)) > tolerance) term = term*base**s%x(k)
+            out = out + term
+        end do
+        out = simplified(engine, subs(out, w, base))
+        ok = .true.
+        why = ""
+    end function generalized_series
 
     recursive function limit_inf(engine, ctx, f, depth, ok, why) result(r)
         type(native_engine_t), intent(inout) :: engine

@@ -16,7 +16,7 @@ title: Calculus
 | `integrate(f, x)` | an antiderivative, verified by differentiation; products of polynomials, exponentials, sines and cosines, and polynomials times a logarithm, by parts |
 | `integrate(f, x, a, b)` | the definite integral, bounds may be `oo_expr()` or `-oo_expr()` |
 | `limit(f, x, a)`, `limit(f, x, a, dir="+")` | the two-sided or one-sided limit, including poles, `0*oo`, `0/0`, `oo/oo`, `oo - oo` and powers such as `(1 + 1/x)**x`; every limit of an exp-log function by Gruntz's algorithm |
-| `series(f, x, a, n)` | the Taylor polynomial of degree `n` about `a` |
+| `series(f, x, a, n)` | the terms of degree up to `n` about `a`: the Taylor polynomial, or with poles, fractional powers and logarithms the Laurent or Puiseux expansion; `a = oo_expr()` gives the asymptotic expansion in 1/x |
 | `summation(f, k, a, b)` | the sum over k = a, ..., b in closed form; with `b = oo_expr()` the infinite series, `oo_expr()` when it diverges |
 | `product(f, k, a, b)` | the product over k = a, ..., b |
 | `dsolve(eq, f, x)`, `dsolve(eq, f, x, x0, values)` | the solutions of an ordinary differential equation in `f = func("f", [x])`, with constants `C1`, `C2`, ... or fixed by f(x0), f'(x0), ... |
