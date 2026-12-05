@@ -36,6 +36,7 @@ module fortsym
     use fortsym_solve_adapter, only: calculate_solve
     use fortsym_linsolve_adapter, only: calculate_linsolve
     use fortsym_polysystem, only: solve_polynomial_system
+    use fortsym_rsolve, only: rsolve_linear
     use fortsym_matrix_adapter, only: calculate_matrix_det, calculate_matrix_rank, &
         calculate_matrix_inverse, calculate_matrix_null_space, calculate_matrix_rref, &
         calculate_matrix_multiply, calculate_matrix_minor
@@ -288,7 +289,7 @@ module fortsym
     public :: context_t, current_arena
     public :: subs, diff, integrate, limit, summation, product, simplify, refine, &
         expand, factor, cancel, apart, together, collect, &
-        series, series_coeff, solve, solve_system, linsolve, det, minor, rank, inv, &
+        series, series_coeff, solve, solve_system, rsolve, linsolve, det, minor, rank, inv, &
         nullspace, rref, matmul, evalf, latex, operation_count, free_symbols, &
         charpoly, eigenvals, eigenvects, diagonalize, jordan_form, lu, qr, cholesky, &
         dsolve, factorial
@@ -1587,6 +1588,31 @@ contains
             allocate (solutions(0, size(variables)))
         end if
     end function solve_system
+
+    !> a(n) for a linear recurrence with constant coefficients in the
+    !> applications name(n + s), such as func("a", [n + 2]) - func("a", [n + 1])
+    !> - func("a", [n]). initial holds a(0), a(1), ..., one per order; without
+    !> it the constants are C0, C1, ...
+    function rsolve(equation, name, n, initial, ok, message) result(solution)
+        type(expr_t), intent(in) :: equation, n
+        character(*), intent(in) :: name
+        type(expr_t), intent(in), optional :: initial(:)
+        logical, intent(out), optional :: ok
+        character(:), allocatable, intent(out), optional :: message
+        type(expr_t) :: solution
+        type(expr_t), allocatable :: values(:)
+        logical :: good
+        character(:), allocatable :: why
+
+        call require_pair("rsolve", equation, n)
+        if (present(initial)) then
+            values = initial
+        else
+            allocate (values(0))
+        end if
+        call rsolve_linear(equation, name, n, values, solution, good, why)
+        call settle("rsolve", good, why, ok, message)
+    end function rsolve
 
     function solve(equation, variable, ok, message) result(roots)
         type(expr_t), intent(in) :: equation, variable
