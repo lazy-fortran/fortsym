@@ -242,6 +242,15 @@ program test_fortsym_convenience
     value = factor(mu**4 + 1, ok=good)
     call check("factor proves x**4 + 1 irreducible", good .and. value == mu**4 + 1, &
         failures)
+    value = series(1/sin(mu), mu, num(0), 3, ok=good)
+    call check("series gives the Laurent expansion of 1/sin(x)", good .and. &
+        expand(value - (1/mu + mu/6 + 7*mu**3/360)) == num(0), failures)
+    value = series(sqrt(mu**2 + 1), mu, oo_expr(), 3, ok=good)
+    call check("series gives the asymptotic expansion at infinity", good .and. &
+        expand(value - (mu + 1/(2*mu) - 1/(8*mu**3))) == num(0), failures)
+    value = series(mu*log(mu)/(1 - mu), mu, num(0), 2, ok=good)
+    call check("series keeps logarithms in the coefficients", good .and. &
+        expand(value - (mu*log(mu) + mu**2*log(mu))) == num(0), failures)
     value = expand((mu + 1)*(mu + 2), ok=good)
     expanded = value
     call check("facade exposes native expansion", &
@@ -314,7 +323,7 @@ program test_fortsym_convenience
         good .and. series_coefficient == num(default_storage, 24_int64), &
         failures)
     value = series(1/mu, mu, num(default_storage, 0_int64), 2, ok=good)
-    call check("facade refuses singular Taylor coefficients", .not. good, failures)
+    call check("series of a pole is its Laurent term", good .and. value == 1/mu, failures)
     value = re_part(i_expr(default_storage), ok=good)
     call check("facade exposes the real-part operation", &
         good .and. value == num(default_storage, 0_int64), failures)
