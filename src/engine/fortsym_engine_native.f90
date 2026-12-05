@@ -4161,6 +4161,9 @@ contains
                     end if
                 end if
             end if
+        case ("Si", "erfi", "li")
+            ! Si(0) = erfi(0) = li(0) = 0
+            if (is_zero_id(a, args(1))) out = a%int(0_int64)
         case ("zeta")
             call exact_zeta_value(a, args(1), trig_constant, trig_constant_ok)
             if (trig_constant_ok) out = trig_constant
