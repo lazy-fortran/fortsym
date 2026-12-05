@@ -3203,13 +3203,13 @@ contains
         type(arena_t), intent(inout) :: a
         integer,       intent(in)    :: operands(:)
         integer                      :: out
-        integer, allocatable :: factors(:), bases(:), result(:), originals(:)
+        integer, allocatable :: factors(:), bases(:), result(:), originals(:), extra(:)
         logical, allocatable :: merged(:)
         integer(int64), allocatable :: exponents(:), denominators(:)
         type(exact_coefficient_t) :: numeric_product, factor_coefficient, product
         integer(int64) :: exponent, sum_exp, combined_exp
         integer(int64) :: den1, den2, den_sum
-        integer :: flat, i, j, count, base, base2, scalars
+        integer :: flat, i, j, count, base, base2, scalars, gamma_count
         integer :: pair(2)
         logical :: exact, product_ok, combined, power_factor
         logical :: factors_one, factors_two
@@ -3311,8 +3311,12 @@ contains
                     out = a%pow(a%arg_of(flat, 1), a%int(2_int64))
                     return
                 end if
-                out = merge_symbolic_powers(a, flat)
-                return
+                ! Two gamma functions may cancel to a polynomial in the general
+                ! path below.
+                if (.not. (gamma_like(a, base) .and. gamma_like(a, base2))) then
+                    out = merge_symbolic_powers(a, flat)
+                    return
+                end if
             end if
         end if
 
@@ -3378,6 +3382,31 @@ contains
         if (coefficient_is_zero(numeric_product)) then
             out = a%int(0_int64)
             return
+        end if
+
+        gamma_count = 0
+        do i = 1, count
+            if (gamma_like(a, bases(i))) gamma_count = gamma_count + 1
+        end do
+        if (gamma_count >= 2) then
+            call cancel_gamma_ratios(a, bases, exponents, denominators, count, extra)
+            if (size(extra) > 0) then
+                allocate (result(count + 1 + size(extra)))
+                j = 0
+                if (.not. coefficient_is_one(numeric_product)) then
+                    j = j + 1
+                    result(j) = coefficient_node(a, numeric_product)
+                end if
+                do i = 1, count
+                    if (exponents(i) == 0_int64) cycle
+                    j = j + 1
+                    result(j) = merged_node(a, originals(i), bases(i), exponents(i), &
+                        denominators(i), merged(i))
+                end do
+                result(j + 1:j + size(extra)) = extra
+                out = simplify_mul(a, result(1:j + size(extra)))
+                return
+            end if
         end if
 
         allocate (result(count + 1))
@@ -3845,6 +3874,110 @@ contains
         base = a%arg_of(id, 1)
         yes = .true.
     end subroutine integer_power_factor
+
+    !> u - v with v's terms negated one by one, so that (n + 2) - (n + 1)
+    !> folds to 1.
+    recursive function shift_between_args(a, u, v) result(d)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: u, v
+        integer :: d, k
+        integer, allocatable :: terms(:)
+        if (a%kind_of(v) == NK_ADD) then
+            allocate (terms(a%nargs_of(v) + 1))
+            terms(1) = u
+            do k = 1, a%nargs_of(v)
+                terms(k + 1) = simplify_mul(a, [a%int(-1_int64), a%arg_of(v, k)])
+            end do
+        else
+            terms = [u, simplify_mul(a, [a%int(-1_int64), v])]
+        end if
+        d = simplify_add(a, terms)
+    end function shift_between_args
+
+    logical function gamma_like(a, id)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        gamma_like = .false.
+        if (a%kind_of(id) /= NK_FUNC .or. a%nargs_of(id) /= 1) return
+        gamma_like = chars(a%name_of(id)) == "gamma" .or. chars(a%name_of(id)) == "factorial"
+    end function gamma_like
+
+    !> gamma(w + s)**m gamma(w)**(-m) = (w (w + 1) ... (w + s - 1))**m for an
+    !> integer shift 0 < |s| <= 16, with factorial(u) read as gamma(u + 1). The
+    !> cancelled pair gets exponent zero and the products are returned in extra.
+    recursive subroutine cancel_gamma_ratios(a, bases, exponents, denominators, count, extra)
+        type(arena_t), intent(inout) :: a
+        integer, intent(in) :: bases(:), count
+        integer(int64), intent(inout) :: exponents(:)
+        integer(int64), intent(in) :: denominators(:)
+        integer, allocatable, intent(out) :: extra(:)
+        integer :: i, k, shift, low, high, t, difference
+        integer :: w(count)
+        integer, allocatable :: terms(:)
+        logical :: gamma_like(count)
+        integer(int64) :: s_num, s_den
+        logical :: exact
+
+        allocate (extra(0))
+        do i = 1, count
+            gamma_like(i) = .false.
+            if (exponents(i) == 0_int64 .or. denominators(i) /= 1_int64) cycle
+            if (a%kind_of(bases(i)) /= NK_FUNC .or. a%nargs_of(bases(i)) /= 1) cycle
+            select case (chars(a%name_of(bases(i))))
+            case ("gamma")
+                w(i) = a%arg_of(bases(i), 1)
+                gamma_like(i) = .true.
+            case ("factorial")
+                w(i) = simplify_add(a, [a%arg_of(bases(i), 1), a%int(1_int64)])
+                gamma_like(i) = .true.
+            end select
+        end do
+        do i = 1, count
+            if (.not. gamma_like(i) .or. exponents(i) <= 0_int64) cycle
+            do k = 1, count
+                if (k == i .or. .not. gamma_like(k)) cycle
+                if (exponents(k) /= -exponents(i)) cycle
+                difference = shift_between_args(a, w(i), w(k))
+                call exact_value(a, difference, s_num, s_den, exact)
+                if (.not. exact .or. s_den /= 1_int64) cycle
+                if (abs(s_num) > 16_int64) cycle
+                if (s_num == 0_int64) then
+                    ! gamma(u + 1) and factorial(u): the same function.
+                    extra = [extra, a%int(1_int64)]
+                    exponents(i) = 0_int64
+                    exponents(k) = 0_int64
+                    exit
+                end if
+                shift = int(s_num)
+                ! gamma(w_i)/gamma(w_k) with w_i = w_k + shift
+                if (shift > 0) then
+                    low = w(k)
+                    high = shift
+                else
+                    low = w(i)
+                    high = -shift
+                end if
+                allocate (terms(high))
+                do t = 1, high
+                    terms(t) = simplify_add(a, [low, a%int(int(t - 1, int64))])
+                end do
+                if (high > 1) then
+                    t = a%mul(terms)
+                else
+                    t = terms(1)
+                end if
+                if (shift > 0) then
+                    extra = [extra, a%pow(t, a%int(exponents(i)))]
+                else
+                    extra = [extra, a%pow(t, a%int(-exponents(i)))]
+                end if
+                deallocate (terms)
+                exponents(i) = 0_int64
+                exponents(k) = 0_int64
+                exit
+            end do
+        end do
+    end subroutine cancel_gamma_ratios
 
     recursive function simplify_power(a, base, exponent_id) result(out)
         type(arena_t), intent(inout) :: a
