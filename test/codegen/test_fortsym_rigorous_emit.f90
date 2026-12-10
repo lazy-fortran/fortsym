@@ -128,7 +128,29 @@ contains
         call check("pi is an enclosure", index(t, "benclose") > 0)
         call check("square root uses the runtime", index(t, "bsqrt") > 0)
         call check("rigorous leaf is pure", index(t, "pure subroutine k1") > 0)
+        s = spec_of("k3", ["x"], [character(32) :: "output_with_a_long_name_one", &
+            "output_with_a_long_name_two", "output_with_a_long_name_three", &
+            "output_with_a_long_name_four", "output_with_a_long_name_five", &
+            "output_with_a_long_name_six"])
+        src = emit_rigorous_kernel([e(2), e(2) + 1, e(2) + 2, e(2) + 3, e(2) + 4, e(2) + 5], &
+            s, ok, why)
+        call check("long name lists stay within 132 columns", ok .and. &
+            longest_line(chars(src)) <= 132)
     end subroutine test_source_shape
+
+    integer function longest_line(t) result(n)
+        character(*), intent(in) :: t
+        integer :: k, start
+
+        n = 0; start = 1
+        do k = 1, len(t) + 1
+            if (k > len(t)) then
+                n = max(n, k - start)
+            else if (t(k:k) == new_line("a")) then
+                n = max(n, k - start); start = k + 1
+            end if
+        end do
+    end function longest_line
 
     integer function count_char(text, c) result(n)
         character(*), intent(in) :: text, c
