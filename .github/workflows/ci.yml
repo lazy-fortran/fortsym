@@ -64,6 +64,8 @@ jobs:
             echo "CPU_FLAGS=$(grep -m1 '^flags' /proc/cpuinfo | sha256sum | cut -c1-16)"
           } >> "$GITHUB_ENV"
       - name: fo cache
+        # .github/ci/check builds with CMake and never calls fo.
+        if: hashFiles('.github/ci/check') == ''
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.FO_TOOLS }}
@@ -91,6 +93,7 @@ jobs:
           path: ${{ env.TMPDIR }}/fort*
           key: deps-${{ env.CPU_FLAGS }}-${{ hashFiles('.github/ci/**', 'pyproject.toml') }}
       - name: fo
+        if: hashFiles('.github/ci/check') == ''
         run: |
           # fo at main, built with fpm's release binary of the pinned
           # checksum. A restored tree of an earlier commit is updated in
