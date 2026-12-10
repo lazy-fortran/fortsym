@@ -1248,28 +1248,16 @@ contains
             call b%append("! Floating-point leaf of the same operation list.")
         end if
         call b%newline()
-        if (spec%elemental_procedure) then
-            call b%append("elemental ")
-        else if (spec%pure_procedure) then
-            call b%append("pure ")
-        end if
-        call b%append("subroutine "//chars(spec%name)//"(")
         allocate (names(0))
         names = [spec%args, spec%outputs]
-        do k = 1, size(names)
-            call b%append(chars(names(k)))
-            if (k < size(names)) then
-                call b%append(", ")
-                if (mod(k, 6) == 0) then
-                    call b%append("&")
-                    call b%newline()
-                    call b%append("        ")
-                end if
-            end if
-        end do
+        if (spec%elemental_procedure) then
+            call append_list(b, "elemental subroutine "//chars(spec%name)//"(", names, ")")
+        else if (spec%pure_procedure) then
+            call append_list(b, "pure subroutine "//chars(spec%name)//"(", names, ")")
+        else
+            call append_list(b, "subroutine "//chars(spec%name)//"(", names, ")")
+        end if
         deallocate (names)
-        call b%append(")")
-        call b%newline()
         call b%append("    use, intrinsic :: iso_fortran_env, only: real64")
         call b%newline()
         if (rigorous) then
@@ -1359,25 +1347,33 @@ contains
         source = b%to_str()
     end function render
 
-    !> "head a, b, c" with at most six names per line.
-    subroutine append_list(b, head, names)
+    !> "head a, b, c tail" with at most six names per line and lines within
+    !> the standard 132 columns.
+    subroutine append_list(b, head, names, tail)
         type(strbuf_t), intent(inout) :: b
         character(*), intent(in) :: head
         type(str_t), intent(in) :: names(:)
-        integer :: k
+        character(*), intent(in), optional :: tail
+        integer :: k, col, count
 
         call b%append(head)
+        col = len(head); count = 0
         do k = 1, size(names)
             call b%append(chars(names(k)))
+            col = col + len(chars(names(k))); count = count + 1
             if (k < size(names)) then
                 call b%append(", ")
-                if (mod(k, 6) == 0) then
+                col = col + 2
+                ! room for the next name and ", &"
+                if (count == 6 .or. col + len(chars(names(k + 1))) + 3 > 132) then
                     call b%append("&")
                     call b%newline()
                     call b%append("        ")
+                    col = 8; count = 0
                 end if
             end if
         end do
+        if (present(tail)) call b%append(tail)
         call b%newline()
     end subroutine append_list
 
