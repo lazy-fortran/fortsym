@@ -8,8 +8,8 @@ program test_fortsym_diff
     use fortsym_arena, only: arena_t
     use fortsym_expr, only: expr_t, sym, num, exact, func, besselj, besseli, besselk, legendrep, &
         legendreq, log, operator(+), operator(-), operator(*), operator(/), &
-        operator(==)
-    use fortsym_diff, only: diff, partial_derivative
+        operator(**), operator(==)
+    use fortsym_diff, only: diff, diff_n, partial_derivative
     use fortsym_eval, only: binding_t, eval_expr
     use fortsym_subs, only: subs_many
     implicit none
@@ -89,6 +89,7 @@ program test_fortsym_diff
     call test_multivariate_partials()
     call test_legendre_derivative()
     call test_reciprocal_derivatives()
+    call test_composed_exponent_derivatives()
 
     if (nfail /= 0) error stop 1
     print *, "test_fortsym_diff: all checks passed"
@@ -103,6 +104,26 @@ contains
             print *, "FAIL ", label
         end if
     end subroutine check
+
+    ! d4/dx4 x**3 and d2/dx2 x vanish identically, so x = 0 must give an
+    ! exact zero rather than 0*0**(-1).
+    subroutine test_composed_exponent_derivatives()
+        type(binding_t) :: origin
+        real(dp) :: value
+
+        allocate (origin%names(1), origin%values(1))
+        origin%names(1) = str("x")
+        origin%values(1) = 0.0_dp
+        origin%n = 1
+        got = diff_n(x**(num(arena, 2) + num(arena, 1)), x, 4)
+        value = eval_expr(got, origin, defined)
+        call check("fourth derivative of x**(2+1) is defined at zero", defined)
+        call check("fourth derivative of x**(2+1) is zero at zero", value == 0.0_dp)
+        got = diff_n(x**(num(arena, 1) + num(arena, 0)), x, 2)
+        value = eval_expr(got, origin, defined)
+        call check("second derivative of x**(1+0) is defined at zero", defined)
+        call check("second derivative of x**(1+0) is zero at zero", value == 0.0_dp)
+    end subroutine test_composed_exponent_derivatives
 
     subroutine test_multivariate_partials()
         type(expr_t) :: r, u, psi, dpsi_dr, dpsi_du
