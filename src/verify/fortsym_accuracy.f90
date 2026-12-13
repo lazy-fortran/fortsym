@@ -10,14 +10,15 @@ module fortsym_accuracy
     ! hidden state or an implicit random stream.
     use, intrinsic :: iso_c_binding, only: c_char, c_double, c_int, &
         c_null_char
-    use, intrinsic :: iso_fortran_env, only: real64
+    use, intrinsic :: iso_fortran_env, only: real64, int64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use fortsym_arena, only: NK_SYM
     use fortsym_capi, only: fsym_mpfr_ulp_error
     use fortsym_diff, only: diff
     use fortsym_engine_symengine, only: symengine_evalf_text
     use fortsym_eval, only: collect_free_symbols
-    use fortsym_expr, only: expr_t, is_valid, real_expr
+    use fortsym_expr, only: expr_t, is_valid, num, operator(*), operator(**)
+    use fortsym_arena, only: arena_t
     use fortsym_numeric, only: numeric_value
     use fortsym_string, only: str_t, chars
     use fortsym_subs, only: subs_many
@@ -151,8 +152,11 @@ contains
         sum_squares = 0.0_dp
         last_why = "all declared samples were refused"
         do i = 1, npoints
+            ! The sample enters exactly. A binary64 constant would be folded
+            ! with its neighbours in binary64, and the reference would then
+            ! share the kernel's first rounding.
             do j = 1, nvariables
-                replacements(j) = real_expr(expression%a, samples(j, i))
+                replacements(j) = exact_binary64(expression%a, samples(j, i))
             end do
             point_expression = subs_many(expression, variables, replacements)
             call collect_free_symbols(point_expression, names)
@@ -201,7 +205,7 @@ contains
             condition_ok = .false.
             if (read_ok) then
                 call condition_at(derivatives, variables, replacements, &
-                    reference_dp, condition, condition_ok)
+                    samples(:, i), reference_dp, condition, condition_ok)
             end if
 
             if (report%valid_count == 1 .or. ulp_error > report%max_ulp) then
@@ -251,9 +255,10 @@ contains
         end if
     end subroutine initialise_report
 
-    subroutine condition_at(derivatives, variables, replacements, reference, &
-            condition, ok)
+    subroutine condition_at(derivatives, variables, replacements, point, &
+            reference, condition, ok)
         type(expr_t), intent(in) :: derivatives(:), variables(:), replacements(:)
+        real(dp), intent(in) :: point(:)
         real(dp), intent(in) :: reference
         real(dp), intent(out) :: condition
         logical, intent(out) :: ok
@@ -273,12 +278,33 @@ contains
             call numeric_value(point_derivative, derivative_value, derivative_ok, &
                 local_why)
             if (.not. derivative_ok) return
-            numerator = abs(replacements(i)%real_value()*derivative_value)
+            numerator = abs(point(i)*derivative_value)
             condition = condition + numerator
         end do
         condition = condition/abs(reference)
         ok = ieee_is_finite(condition)
     end subroutine condition_at
+
+    !> The exact rational value m 2^e of a finite binary64 number.
+    function exact_binary64(a, x) result(e)
+        type(arena_t), pointer, intent(in) :: a
+        real(dp), intent(in) :: x
+        type(expr_t) :: e
+        integer(int64) :: mantissa
+        integer :: power
+
+        if (x == 0.0_dp) then
+            e = num(a, 0)
+            return
+        end if
+        mantissa = int(scale(fraction(x), digits(x)), int64)
+        power = exponent(x) - digits(x)
+        do while (mod(mantissa, 2_int64) == 0)
+            mantissa = mantissa/2
+            power = power + 1
+        end do
+        e = num(a, mantissa)*num(a, 2)**num(a, power)
+    end function exact_binary64
 
     pure function c_string(text) result(c)
         character(*), intent(in) :: text
