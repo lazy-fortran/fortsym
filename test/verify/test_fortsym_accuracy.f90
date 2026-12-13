@@ -3,7 +3,7 @@ module test_fortsym_accuracy_support
     implicit none
     private
 
-    public :: one_ulp_kernel
+    public :: one_ulp_kernel, rounded_sum_kernel
 
 contains
 
@@ -19,6 +19,18 @@ contains
         kernel_why = ""
     end subroutine one_ulp_kernel
 
+    subroutine rounded_sum_kernel(input, output, kernel_ok, kernel_why)
+        integer, parameter :: dp = real64
+        real(dp), intent(in) :: input(:)
+        real(dp), intent(out) :: output
+        logical, intent(out) :: kernel_ok
+        character(:), allocatable, intent(out) :: kernel_why
+
+        output = input(1) + 1.0_dp
+        kernel_ok = .true.
+        kernel_why = ""
+    end subroutine rounded_sum_kernel
+
 end module test_fortsym_accuracy_support
 
 program test_fortsym_accuracy
@@ -29,8 +41,8 @@ program test_fortsym_accuracy
     use fortsym_arena, only: arena_t
     use fortsym_accuracy, only: accuracy_spec_t, accuracy_report_t, &
         measure_accuracy
-    use test_fortsym_accuracy_support, only: one_ulp_kernel
-    use fortsym_expr, only: expr_t, sym
+    use test_fortsym_accuracy_support, only: one_ulp_kernel, rounded_sum_kernel
+    use fortsym_expr, only: expr_t, sym, num, operator(+)
     implicit none
 
     integer, parameter :: dp = real64
@@ -69,6 +81,17 @@ program test_fortsym_accuracy
     call check("domain metadata is retained", report%domain == "x in {1, 2}")
     call check("sequence metadata is retained", &
         report%sequence == "ascending declaration order")
+
+    ! x = 2^-60: binary64 rounds 1 + x to 1, while the exact value is
+    ! 1 + 2^-60. The error is 2^-60 in units of ulp(1) = 2^-52, so 2^-8 ulp,
+    ! which a reference built from the rounded sum would report as zero.
+    expression = sym(arena, "x") + num(arena, 1)
+    samples(1, :) = [scale(1.0_dp, -60), scale(1.0_dp, -60)]
+    call measure_accuracy(expression, variables, samples, rounded_sum_kernel, &
+        spec, report, ok, why)
+    call check("rounded sum has a usable reference", ok)
+    call check("reference keeps the sample exact", &
+        abs(report%max_ulp - scale(1.0_dp, -8)) < 1.0e-9_dp)
 
     if (nfail /= 0) then
         print *, "test_fortsym_accuracy: ", nfail, " check(s) FAILED"
