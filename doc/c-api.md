@@ -42,7 +42,12 @@ subroutine (`FORTSYM_KERNEL_FORTRAN`), a CUDA device function
 only target that accepts the imaginary unit, as `1j`) or an NVIDIA Warp
 `@wp.func` in binary64 (`FORTSYM_KERNEL_WARP`), or that `@wp.func` with a
 `@wp.func_grad` `<name>_vjp` built from the exact derivatives, which
-`wp.Tape` then uses (`FORTSYM_KERNEL_WARP_GRAD`); free symbols that are
+`wp.Tape` then uses (`FORTSYM_KERNEL_WARP_GRAD`), a JAX or PyTorch function
+(`FORTSYM_KERNEL_JAX`, `FORTSYM_KERNEL_TORCH`) or the same with
+`jax.custom_vjp` or `torch.autograd.Function` from the exact derivatives
+(`FORTSYM_KERNEL_JAX_GRAD`, `FORTSYM_KERNEL_TORCH_GRAD`), or Fortran
+tangent and adjoint routines with the fortad call rule in the header
+(`FORTSYM_KERNEL_FORTAD_RULE`); free symbols that are
 not inputs are refused;
 unsupported options, unverified antiderivatives, and limits or series outside
 their theorem fragments return `FORTSYM_UNSUPPORTED` with a diagnostic.

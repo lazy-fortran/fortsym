@@ -432,6 +432,105 @@ class NativePackageTest(unittest.TestCase):
             self.assertLessEqual(abs(got_d - float(want)),
                                  64*2.0**-52*max(1.0, abs(float(want))), name)
 
+    def _exact_gradient(self, arena, names, outputs, point):
+        symbols = [arena.symbol(v) for v in names]
+        values = [arena.rational(point[v].numerator, point[v].denominator)
+                  for v in names]
+        return [Fraction(outputs["torque"].diff(x)._subs_many(symbols, values).exact_text)
+                for x in symbols]
+
+    def _close(self, got, want, label):
+        self.assertLessEqual(abs(float(got) - float(want)),
+                             64*2.0**-52*max(1.0, abs(float(want))), label)
+
+    def test_emitted_jax_values_and_gradient(self):
+        try:
+            import jax
+        except ModuleNotFoundError:
+            self.skipTest("jax is not installed")
+        jax.config.update("jax_enable_x64", True)
+        for gradient in (False, True):
+            with self.subTest(gradient=gradient), fortsym.Arena() as arena:
+                names, outputs, point, exact = self._kernel_case(arena)
+                source = fortsym.emit_kernel("torque_leaf", names, outputs,
+                                             target="jax", gradient=gradient)
+                want = self._exact_gradient(arena, names, outputs, point)
+                self.assertEqual("@jax.custom_vjp" in source, gradient)
+                namespace = {}
+                exec(compile(source, "torque_jax.py", "exec"), namespace)
+                leaf = namespace["torque_leaf"]
+                args = [float(point[v]) for v in names]
+                got = leaf(*args)
+                for index, name in enumerate(("torque", "u", "v", "w")):
+                    self._close(got[index], exact[name], name)
+                grads = jax.grad(lambda *a: leaf(*a)[0],
+                                 argnums=tuple(range(len(names))))(*args)
+                for name, g, w in zip(names, grads, want):
+                    self._close(g, w, name)
+
+    def test_emitted_torch_values_and_gradient(self):
+        try:
+            import torch
+        except ModuleNotFoundError:
+            self.skipTest("torch is not installed")
+        for gradient in (False, True):
+            with self.subTest(gradient=gradient), fortsym.Arena() as arena:
+                names, outputs, point, exact = self._kernel_case(arena)
+                source = fortsym.emit_kernel("torque_leaf", names, outputs,
+                                             target="torch", gradient=gradient)
+                want = self._exact_gradient(arena, names, outputs, point)
+                self.assertEqual("torch.autograd.Function" in source, gradient)
+                namespace = {}
+                exec(compile(source, "torque_torch.py", "exec"), namespace)
+                args = [torch.tensor(float(point[v]), dtype=torch.float64,
+                                     requires_grad=True) for v in names]
+                got = namespace["torque_leaf"](*args)
+                got[0].backward()
+                for index, name in enumerate(("torque", "u", "v", "w")):
+                    self._close(got[index].detach(), exact[name], name)
+                for name, a, w in zip(names, args, want):
+                    # Autograd leaves no gradient on inputs the torque ignores.
+                    self._close(0.0 if a.grad is None else a.grad, w, name)
+
+    def test_emitted_fortad_rule_matches_exact_derivative(self):
+        compiler = os.environ.get("FORTSYM_TEST_FC") or shutil.which("gfortran")
+        if not compiler:
+            self.skipTest("no Fortran compiler")
+        with fortsym.Arena() as arena:
+            names, outputs, point, _ = self._kernel_case(arena)
+            single = {"torque": outputs["torque"]}
+            source = fortsym.emit_kernel("torque_leaf", names, single,
+                                         target="fortad-rule")
+            want = self._exact_gradient(arena, names, outputs, point)
+        self.assertIn("fortad --call-rule 'torque_leaf:10:call torque_leaf_jvp(", source)
+        values = ", ".join(f"{p.numerator}.0d0/{p.denominator}.0d0"
+                           for p in (point[v] for v in names))
+        tangent = ", ".join("1.0d0" if i == 0 else "0.0d0" for i in range(len(names)))
+        driver = (
+            "program driver\n    implicit none\n"
+            f"    real(8) :: x({len(names)}), t, g({len(names)})\n"
+            "    external :: torque_leaf_jvp, torque_leaf_adjoint\n"
+            f"    x = [{values}]\n    g = 1.0d0\n"
+            f"    call torque_leaf_jvp({', '.join(f'x({i + 1})' for i in range(len(names)))}, "
+            f"{tangent}, t)\n"
+            f"    call torque_leaf_adjoint({', '.join(f'x({i + 1})' for i in range(len(names)))}, "
+            f"1.0d0, {', '.join(f'g({i + 1})' for i in range(len(names)))})\n"
+            "    print '(es25.17)', t\n    print '(es25.17)', g\nend program driver\n")
+        with tempfile.TemporaryDirectory(
+                dir=os.environ.get("FORTSYM_TEST_WORK")) as work:
+            with open(os.path.join(work, "rule.f90"), "w") as handle:
+                handle.write(source)
+            with open(os.path.join(work, "driver.f90"), "w") as handle:
+                handle.write(driver)
+            subprocess.run([compiler, "-O2", "-ffree-line-length-none", "rule.f90",
+                            "driver.f90", "-o", "run"], cwd=work, check=True)
+            numbers = [float(v) for v in subprocess.check_output(
+                [os.path.join(work, "run")], text=True).split()]
+        self._close(numbers[0], want[0], "tangent along k")
+        # The adjoint adds the gradient to the starting value 1.
+        for name, got, w in zip(names, numbers[1:], want):
+            self._close(got - 1.0, w, name)
+
     def test_emitted_fortran_matches_exact_value(self):
         compiler = os.environ.get("FORTSYM_TEST_FC") or shutil.which("gfortran")
         if not compiler:
