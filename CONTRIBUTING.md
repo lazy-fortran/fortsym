@@ -24,3 +24,12 @@ semantics and backend configurations, as described in
 [benchmarks](doc/benchmarks.md). Record the caller's accuracy requirement before
 optimizing a kernel. Credit mathematical sources and any adapted code in
 [PROVENANCE.md](PROVENANCE.md), including the source license.
+
+## Errors and derivatives in generated kernels
+
+- A generated pointwise kernel cannot return a status. IEEE NaN propagation
+  is its error channel, and the frameworks' own checks (`jax_debug_nans`,
+  `torch.autograd.detect_anomaly`) find it.
+- An emitted derivative is the exact derivative of the emitted value, or
+  the emitter refuses the kernel. A derivative is never returned as a silent
+  zero, for example through a construct a framework does not differentiate.
