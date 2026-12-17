@@ -1762,7 +1762,9 @@ def _pretty_expanded(text):
     return " + ".join(rendered)
 
 
-_KERNEL_TARGETS = {"fortran": 1, "cuda": 2, "python": 3, "warp": 4}
+_KERNEL_TARGETS = {"fortran": 1, "cuda": 2, "python": 3, "warp": 4, "jax": 6,
+                   "torch": 8, "fortad-rule": 10}
+_GRADIENT_TARGETS = {"warp": 5, "jax": 7, "torch": 9}
 
 
 def emit_kernel(name, inputs, outputs, target="fortran", *, gradient=False,
@@ -1777,10 +1779,14 @@ def emit_kernel(name, inputs, outputs, target="fortran", *, gradient=False,
     tuple in output order; arithmetic broadcasts over NumPy arrays, functions
     and ``pi``/``E`` need NumPy, and ``I`` is emitted as ``1j``) or ``"warp"``
     (an NVIDIA Warp ``@wp.func`` with ``wp.float64`` arguments that Warp
-    kernels call and ``wp.Tape`` differentiates). With ``gradient=True``
-    the Warp module also holds ``@wp.func_grad`` ``name_vjp``, built from
-    FortSym's exact derivatives, which ``wp.Tape`` uses instead of
-    differentiating the ``@wp.func``. Fortran, CUDA and Warp
+    kernels call and ``wp.Tape`` differentiates), ``"jax"`` (a
+    ``jax.numpy`` function) or ``"torch"`` (a function of tensors). With
+    ``gradient=True`` the JAX, PyTorch and Warp sources carry the framework's
+    custom gradient built from FortSym's exact derivatives
+    (``jax.custom_vjp``, ``torch.autograd.Function``, ``@wp.func_grad``),
+    which the framework uses instead of differentiating the kernel.
+    ``"fortad-rule"`` gives Fortran tangent and adjoint routines with the
+    fortad call rule in the header. Fortran, CUDA, PyTorch and Warp
     refuse ``I``; FortGen has no C target. Refusals raise
     ``FortSymError`` instead of emitting approximate code. ``generator`` and
     ``regenerate_command`` fill the provenance banner. The source is
@@ -1790,8 +1796,8 @@ def emit_kernel(name, inputs, outputs, target="fortran", *, gradient=False,
         raise FortSymError(
             5, f"kernel target {target!r} is not provided by FortGen; "
             f"available: {', '.join(sorted(_KERNEL_TARGETS))}", "emit_kernel")
-    if gradient and target != "warp":
-        raise ValueError("emit_kernel gradient=True needs target='warp'")
+    if gradient and target not in _GRADIENT_TARGETS:
+        raise ValueError("emit_kernel gradient=True needs target 'jax', 'torch' or 'warp'")
     pairs = list(outputs.items() if hasattr(outputs, "items") else outputs)
     if not pairs:
         raise ValueError("emit_kernel requires at least one output")
@@ -1814,7 +1820,8 @@ def emit_kernel(name, inputs, outputs, target="fortran", *, gradient=False,
         required = _SIZE()
         message = _message()
         status = lib.emit_kernel(
-            name.encode(), 5 if gradient else _KERNEL_TARGETS[target], input_array,
+            name.encode(),
+            _GRADIENT_TARGETS[target] if gradient else _KERNEL_TARGETS[target], input_array,
             len(input_names), output_array, handles, len(pairs),
             None if generator is None else generator.encode(),
             None if regenerate_command is None else regenerate_command.encode(),
