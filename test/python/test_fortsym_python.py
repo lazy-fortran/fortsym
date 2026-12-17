@@ -378,18 +378,26 @@ class NativePackageTest(unittest.TestCase):
         except ModuleNotFoundError:
             self.skipTest("warp is not installed")
         wp.config.quiet = True
+        for gradient in (False, True):
+            with self.subTest(gradient=gradient):
+                self._check_warp(gradient)
+
+    def _check_warp(self, gradient):
+        import warp as wp
         import importlib.util
 
         with fortsym.Arena() as arena:
             names, outputs, point, exact = self._kernel_case(arena)
             source = fortsym.emit_kernel("torque_leaf", names, outputs,
-                                         target="warp")
+                                         target="warp", gradient=gradient)
             symbols = [arena.symbol(v) for v in names]
             values = [arena.rational(point[v].numerator, point[v].denominator)
                       for v in names]
-            # d(torque)/dk, exact at the same rational point.
-            exact_dk = Fraction(outputs["torque"].diff(symbols[0])
-                                ._subs_many(symbols, values).exact_text)
+            # d(torque)/d(input), exact at the same rational point.
+            exact_grad = [Fraction(outputs["torque"].diff(x)
+                                   ._subs_many(symbols, values).exact_text)
+                          for x in symbols]
+        self.assertEqual("@wp.func_grad(torque_leaf)" in source, gradient)
         arguments = ", ".join(f"a[{j}]" for j in range(len(names)))
         # Warp reads kernel source with inspect, so the module is a file.
         driver = (f"\n\n@wp.kernel\n"
@@ -398,30 +406,31 @@ class NativePackageTest(unittest.TestCase):
                   f"    torque, u, v, w = torque_leaf({arguments})\n"
                   f"    out[0] = torque\n    out[1] = u\n"
                   f"    out[2] = v\n    out[3] = w\n")
+        module_name = f"torque_warp_{int(gradient)}"
         with tempfile.TemporaryDirectory(
                 dir=os.environ.get("FORTSYM_TEST_WORK")) as work:
-            path = os.path.join(work, "torque_warp.py")
+            path = os.path.join(work, module_name + ".py")
             with open(path, "w") as handle:
                 handle.write(source + driver)
-            spec = importlib.util.spec_from_file_location("torque_warp", path)
+            spec = importlib.util.spec_from_file_location(module_name, path)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             inputs = wp.array([float(point[v]) for v in names], dtype=wp.float64,
                               requires_grad=True)
             out = wp.zeros(4, dtype=wp.float64, requires_grad=True)
             with wp.Tape() as tape:
-                wp.launch(module.run, dim=1, inputs=[inputs], outputs=[out],
-                          device="cpu")
+                wp.launch(module.run, dim=1, inputs=[inputs], outputs=[out])
             tape.backward(grads={out: wp.array([1.0, 0.0, 0.0, 0.0],
                                                dtype=wp.float64)})
             got = out.numpy()
-            got_dk = inputs.grad.numpy()[0]
+            got_grad = inputs.grad.numpy()
         for index, name in enumerate(("torque", "u", "v", "w")):
             want = float(exact[name])
             self.assertLessEqual(abs(got[index] - want),
                                  64*2.0**-52*max(1.0, abs(want)), name)
-        self.assertLessEqual(abs(got_dk - float(exact_dk)),
-                             64*2.0**-52*max(1.0, abs(float(exact_dk))))
+        for name, got_d, want in zip(names, got_grad, exact_grad):
+            self.assertLessEqual(abs(got_d - float(want)),
+                                 64*2.0**-52*max(1.0, abs(float(want))), name)
 
     def test_emitted_fortran_matches_exact_value(self):
         compiler = os.environ.get("FORTSYM_TEST_FC") or shutil.which("gfortran")
