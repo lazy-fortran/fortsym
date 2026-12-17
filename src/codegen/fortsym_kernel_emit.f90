@@ -39,6 +39,7 @@ module fortsym_kernel_emit
         fg_emit_cuda_batch_ir => emit_cuda_batch_ir, &
         fg_emit_python_kernel_ir => emit_python_kernel_ir, &
         fg_emit_warp_kernel_ir => emit_warp_kernel_ir, &
+        fg_emit_warp_grad_ir => emit_warp_grad_ir, &
         fg_emit_fortran_batch_ir => emit_fortran_batch_ir
     use fortgen_batch_layout, only: GROUP_INPUT, GROUP_OUTPUT
     use fortgen_tensor_emit, only: fg_tensor_spec_t => tensor_kernel_spec_t, &
@@ -56,7 +57,7 @@ module fortsym_kernel_emit
     public :: emit_cpu_precision_kernels
     public :: kernel_emission_policy_t, kernel_emit_spec_t
     public :: emit_fortran_kernel_ir, emit_cuda_device_ir, emit_python_kernel_ir
-    public :: emit_warp_kernel_ir
+    public :: emit_warp_kernel_ir, emit_warp_grad_ir
     public :: emit_metal_device_ir, emit_cuda_batch_ir
     public :: emit_fortran_batch_ir
     public :: emit_table
@@ -719,6 +720,33 @@ contains
         if (.not. ok) return
         source = str(fg_chars(fg_source))
     end function emit_warp_kernel_ir
+
+    !> The Warp `@wp.func` of `ir` and its `@wp.func_grad` from `vjp_ir`, the
+    !> reverse derivative, through FortGen.
+    function emit_warp_grad_ir(ir, spec, vjp_ir, vjp_spec, ok, message) result(source)
+        type(kernel_ir_t), intent(in) :: ir, vjp_ir
+        type(kernel_emit_spec_t), intent(in) :: spec, vjp_spec
+        logical, intent(out) :: ok
+        character(:), allocatable, intent(out) :: message
+        type(str_t) :: source
+        type(fg_kernel_ir_t) :: fg_ir, fg_vjp_ir
+        type(fg_kernel_emit_spec_t) :: fg_spec, fg_vjp_spec
+        type(fg_str_t) :: fg_source
+
+        source = str("")
+        call to_fortgen_kernel_ir(ir, fg_ir, ok, message)
+        if (.not. ok) return
+        call to_fortgen_kernel_ir(vjp_ir, fg_vjp_ir, ok, message)
+        if (.not. ok) return
+        call map_fortgen_spec(spec, fg_spec, ok, message)
+        if (.not. ok) return
+        call map_fortgen_spec(vjp_spec, fg_vjp_spec, ok, message)
+        if (.not. ok) return
+        fg_source = fg_emit_warp_grad_ir(fg_ir, fg_spec, fg_vjp_ir, fg_vjp_spec, ok, &
+            message)
+        if (.not. ok) return
+        source = str(fg_chars(fg_source))
+    end function emit_warp_grad_ir
 
     !> Insert `!$omp declare simd [uniform(...)]` as the first line of
     !> the leaf's specification part, directly after its subroutine statement.

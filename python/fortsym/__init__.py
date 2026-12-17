@@ -1765,8 +1765,8 @@ def _pretty_expanded(text):
 _KERNEL_TARGETS = {"fortran": 1, "cuda": 2, "python": 3, "warp": 4}
 
 
-def emit_kernel(name, inputs, outputs, target="fortran", *, generator=None,
-                regenerate_command=None):
+def emit_kernel(name, inputs, outputs, target="fortran", *, gradient=False,
+                generator=None, regenerate_command=None):
     """Emit a named scalar kernel through the native FortGen IR backend.
 
     ``inputs`` lists the real scalar arguments in order, as symbols or names.
@@ -1777,7 +1777,10 @@ def emit_kernel(name, inputs, outputs, target="fortran", *, generator=None,
     tuple in output order; arithmetic broadcasts over NumPy arrays, functions
     and ``pi``/``E`` need NumPy, and ``I`` is emitted as ``1j``) or ``"warp"``
     (an NVIDIA Warp ``@wp.func`` with ``wp.float64`` arguments that Warp
-    kernels call and ``wp.Tape`` differentiates). Fortran, CUDA and Warp
+    kernels call and ``wp.Tape`` differentiates). With ``gradient=True``
+    the Warp module also holds ``@wp.func_grad`` ``name_vjp``, built from
+    FortSym's exact derivatives, which ``wp.Tape`` uses instead of
+    differentiating the ``@wp.func``. Fortran, CUDA and Warp
     refuse ``I``; FortGen has no C target. Refusals raise
     ``FortSymError`` instead of emitting approximate code. ``generator`` and
     ``regenerate_command`` fill the provenance banner. The source is
@@ -1787,6 +1790,8 @@ def emit_kernel(name, inputs, outputs, target="fortran", *, generator=None,
         raise FortSymError(
             5, f"kernel target {target!r} is not provided by FortGen; "
             f"available: {', '.join(sorted(_KERNEL_TARGETS))}", "emit_kernel")
+    if gradient and target != "warp":
+        raise ValueError("emit_kernel gradient=True needs target='warp'")
     pairs = list(outputs.items() if hasattr(outputs, "items") else outputs)
     if not pairs:
         raise ValueError("emit_kernel requires at least one output")
@@ -1809,7 +1814,7 @@ def emit_kernel(name, inputs, outputs, target="fortran", *, generator=None,
         required = _SIZE()
         message = _message()
         status = lib.emit_kernel(
-            name.encode(), _KERNEL_TARGETS[target], input_array,
+            name.encode(), 5 if gradient else _KERNEL_TARGETS[target], input_array,
             len(input_names), output_array, handles, len(pairs),
             None if generator is None else generator.encode(),
             None if regenerate_command is None else regenerate_command.encode(),

@@ -61,6 +61,17 @@ static void check_emit_kernel(void)
     assert(status == FORTSYM_OK);
     assert(strstr(source, "@wp.func") != NULL);
     assert(strstr(source, "def leaf(x: wp.float64, y: wp.float64):") != NULL);
+    assert(strstr(source, "@wp.func_grad") == NULL);
+    status = fortsym_emit_kernel("leaf", FORTSYM_KERNEL_WARP_GRAD, inputs, 2,
+                                 names, outputs, 1, NULL, NULL, source,
+                                 sizeof source, &required, message,
+                                 sizeof message);
+    assert(status == FORTSYM_OK);
+    assert(strstr(source, "def leaf(x: wp.float64, y: wp.float64):") != NULL);
+    assert(strstr(source, "@wp.func_grad(leaf)\ndef leaf_vjp(x: wp.float64, "
+                          "y: wp.float64, adj_out: wp.float64):") != NULL);
+    assert(strstr(source, "wp.adjoint[x] += ") != NULL);
+    assert(strstr(source, "wp.adjoint[y] += ") != NULL);
     status = fortsym_emit_kernel("leaf", FORTSYM_KERNEL_FORTRAN, inputs, 2,
                                  names, outputs, 1, NULL, NULL, tiny,
                                  sizeof tiny, &required, message,
