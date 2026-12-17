@@ -28,7 +28,7 @@ static void check_emit_kernel(void)
     const char *names[1] = {"out"};
     const fortsym_expr *outputs[1];
     char message[128];
-    char source[1024];
+    char source[4096];
     char tiny[8];
     size_t required = 0;
     int status;
