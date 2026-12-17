@@ -28,7 +28,7 @@ static void check_emit_kernel(void)
     const char *names[1] = {"out"};
     const fortsym_expr *outputs[1];
     char message[128];
-    char source[1024];
+    char source[4096];
     char tiny[8];
     size_t required = 0;
     int status;
@@ -72,6 +72,22 @@ static void check_emit_kernel(void)
                           "y: wp.float64, adj_out: wp.float64):") != NULL);
     assert(strstr(source, "wp.adjoint[x] += ") != NULL);
     assert(strstr(source, "wp.adjoint[y] += ") != NULL);
+    status = fortsym_emit_kernel("leaf", FORTSYM_KERNEL_JAX_GRAD, inputs, 2, names,
+                                 outputs, 1, NULL, NULL, source, sizeof source,
+                                 &required, message, sizeof message);
+    assert(status == FORTSYM_OK);
+    assert(strstr(source, "@jax.custom_vjp\ndef leaf(x, y):") != NULL);
+    status = fortsym_emit_kernel("leaf", FORTSYM_KERNEL_TORCH_GRAD, inputs, 2, names,
+                                 outputs, 1, NULL, NULL, source, sizeof source,
+                                 &required, message, sizeof message);
+    assert(status == FORTSYM_OK);
+    assert(strstr(source, "class _leaf_function(torch.autograd.Function):") != NULL);
+    status = fortsym_emit_kernel("leaf", FORTSYM_KERNEL_FORTAD_RULE, inputs, 2, names,
+                                 outputs, 1, NULL, NULL, source, sizeof source,
+                                 &required, message, sizeof message);
+    assert(status == FORTSYM_OK);
+    assert(strstr(source, "fortad --call-rule 'leaf:3:call leaf_jvp($1, $2, $1d, $2d, "
+                          "$3d)|call leaf_adjoint($1, $2, $3b, $1b, $2b)'") != NULL);
     status = fortsym_emit_kernel("leaf", FORTSYM_KERNEL_FORTRAN, inputs, 2,
                                  names, outputs, 1, NULL, NULL, tiny,
                                  sizeof tiny, &required, message,

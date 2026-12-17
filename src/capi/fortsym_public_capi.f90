@@ -168,7 +168,8 @@ module fortsym_public_capi
     use fortsym_kernel_ir, only: kernel_ir_t, lower_kernel_ir
     use fortsym_kernel_emit, only: kernel_emit_spec_t, emit_fortran_kernel_ir, &
         emit_cuda_device_ir, emit_python_kernel_ir, emit_warp_kernel_ir, &
-        emit_warp_grad_ir, KERNEL_TARGET_FORTRAN_CPU => TARGET_FORTRAN_CPU, &
+        emit_warp_grad_ir, emit_framework_kernel_ir, emit_framework_grad_ir, &
+        emit_fortad_rule_ir, FRAMEWORK_JAX, FRAMEWORK_TORCH, KERNEL_TARGET_FORTRAN_CPU => TARGET_FORTRAN_CPU, &
         KERNEL_TARGET_CUDA => TARGET_CUDA, KERNEL_TARGET_DEFAULT => TARGET_DEFAULT
     use fortsym_string, only: kernel_str => str, kernel_chars => chars, &
         kernel_str_t => str_t
@@ -188,6 +189,11 @@ module fortsym_public_capi
     integer(c_int), parameter, public :: FORTSYM_KERNEL_PYTHON = 3_c_int
     integer(c_int), parameter, public :: FORTSYM_KERNEL_WARP = 4_c_int
     integer(c_int), parameter, public :: FORTSYM_KERNEL_WARP_GRAD = 5_c_int
+    integer(c_int), parameter, public :: FORTSYM_KERNEL_JAX = 6_c_int
+    integer(c_int), parameter, public :: FORTSYM_KERNEL_JAX_GRAD = 7_c_int
+    integer(c_int), parameter, public :: FORTSYM_KERNEL_TORCH = 8_c_int
+    integer(c_int), parameter, public :: FORTSYM_KERNEL_TORCH_GRAD = 9_c_int
+    integer(c_int), parameter, public :: FORTSYM_KERNEL_FORTAD_RULE = 10_c_int
     integer, parameter :: MAX_KERNEL_NAME = 4096
     integer, parameter :: MAX_COMPONENTS = DIM**MAX_RANK
     integer, parameter :: SPACETIME_TENSOR_COMPONENTS = &
@@ -7891,8 +7897,8 @@ contains
         integer(c_int) :: status
         type(expr_owner_t), pointer :: p, first
         type(expr_t), allocatable :: roots(:)
-        type(kernel_emit_spec_t) :: spec, vjp_spec
-        type(kernel_ir_t) :: ir, vjp_ir
+        type(kernel_emit_spec_t) :: spec, vjp_spec, jvp_spec
+        type(kernel_ir_t) :: ir, vjp_ir, jvp_ir
         type(str_t) :: source
         character(:), allocatable :: text, diagnostic
         logical :: ok
@@ -7909,7 +7915,9 @@ contains
         end if
         select case (target)
         case (FORTSYM_KERNEL_FORTRAN, FORTSYM_KERNEL_CUDA, FORTSYM_KERNEL_PYTHON, &
-                FORTSYM_KERNEL_WARP, FORTSYM_KERNEL_WARP_GRAD)
+                FORTSYM_KERNEL_WARP, FORTSYM_KERNEL_WARP_GRAD, FORTSYM_KERNEL_JAX, &
+                FORTSYM_KERNEL_JAX_GRAD, FORTSYM_KERNEL_TORCH, FORTSYM_KERNEL_TORCH_GRAD, &
+                FORTSYM_KERNEL_FORTAD_RULE)
             continue
         case default
             call fail_reason(status, message, message_capacity, &
@@ -7954,7 +7962,9 @@ contains
         select case (target)
         case (FORTSYM_KERNEL_CUDA)
             spec%target = KERNEL_TARGET_CUDA
-        case (FORTSYM_KERNEL_PYTHON, FORTSYM_KERNEL_WARP, FORTSYM_KERNEL_WARP_GRAD)
+        case (FORTSYM_KERNEL_PYTHON, FORTSYM_KERNEL_WARP, FORTSYM_KERNEL_WARP_GRAD, &
+                FORTSYM_KERNEL_JAX, FORTSYM_KERNEL_JAX_GRAD, FORTSYM_KERNEL_TORCH, &
+                FORTSYM_KERNEL_TORCH_GRAD, FORTSYM_KERNEL_FORTAD_RULE)
             spec%target = KERNEL_TARGET_DEFAULT
         case default
             spec%target = KERNEL_TARGET_FORTRAN_CPU
@@ -7973,6 +7983,29 @@ contains
                     ok, diagnostic)
                 if (ok) source = emit_warp_grad_ir(ir, spec, vjp_ir, vjp_spec, ok, &
                     diagnostic)
+            case (FORTSYM_KERNEL_JAX)
+                source = emit_framework_kernel_ir(ir, spec, FRAMEWORK_JAX, ok, diagnostic)
+            case (FORTSYM_KERNEL_TORCH)
+                source = emit_framework_kernel_ir(ir, spec, FRAMEWORK_TORCH, ok, diagnostic)
+            case (FORTSYM_KERNEL_JAX_GRAD, FORTSYM_KERNEL_TORCH_GRAD)
+                call reverse_kernel(first%arena%value, roots, spec, vjp_ir, vjp_spec, &
+                    ok, diagnostic)
+                if (ok) then
+                    if (target == FORTSYM_KERNEL_JAX_GRAD) then
+                        source = emit_framework_grad_ir(ir, spec, vjp_ir, vjp_spec, &
+                            FRAMEWORK_JAX, ok, diagnostic)
+                    else
+                        source = emit_framework_grad_ir(ir, spec, vjp_ir, vjp_spec, &
+                            FRAMEWORK_TORCH, ok, diagnostic)
+                    end if
+                end if
+            case (FORTSYM_KERNEL_FORTAD_RULE)
+                call reverse_kernel(first%arena%value, roots, spec, vjp_ir, vjp_spec, &
+                    ok, diagnostic)
+                if (ok) call forward_kernel(first%arena%value, roots, spec, jvp_ir, &
+                    jvp_spec, ok, diagnostic)
+                if (ok) source = emit_fortad_rule_ir(ir, spec, jvp_ir, jvp_spec, vjp_ir, &
+                    vjp_spec, ok, diagnostic)
             case default
                 source = emit_fortran_kernel_ir(ir, spec, ok, diagnostic)
             end select
@@ -8028,6 +8061,48 @@ contains
         end do
         call lower_kernel_ir(gradient, vjp_ir, ok, diagnostic)
     end subroutine reverse_kernel
+
+    !> Forward derivative of the kernel `roots` with `spec`: arguments, then
+    !> `<argument>_d` per argument, returning `<output>_d` =
+    !> sum_i d(output)/d(argument_i) <argument_i>_d per output.
+    subroutine forward_kernel(arena, roots, spec, jvp_ir, jvp_spec, ok, diagnostic)
+        type(arena_t), target, intent(inout) :: arena
+        type(expr_t), intent(in) :: roots(:)
+        type(kernel_emit_spec_t), intent(in) :: spec
+        type(kernel_ir_t), intent(out) :: jvp_ir
+        type(kernel_emit_spec_t), intent(out) :: jvp_spec
+        logical, intent(out) :: ok
+        character(:), allocatable, intent(out) :: diagnostic
+        type(expr_t), allocatable :: args(:), tangents(:), outputs(:)
+        character(:), allocatable :: name
+        integer :: i, j, n_args, n_outputs
+
+        n_args = size(spec%args)
+        n_outputs = size(spec%outputs)
+        jvp_spec = spec
+        jvp_spec%name = kernel_str(kernel_chars(spec%name)//"_jvp")
+        deallocate (jvp_spec%args, jvp_spec%outputs)
+        allocate (jvp_spec%args(2*n_args), jvp_spec%outputs(n_outputs))
+        allocate (args(n_args), tangents(n_args), outputs(n_outputs))
+        jvp_spec%args(1:n_args) = spec%args
+        do i = 1, n_args
+            args(i) = sym(arena, kernel_chars(spec%args(i)))
+            name = unused_name(kernel_chars(spec%args(i))//"_d", &
+                jvp_spec%args(1:n_args + i - 1), spec%outputs)
+            jvp_spec%args(n_args + i) = kernel_str(name)
+            tangents(i) = sym(arena, name)
+        end do
+        do j = 1, n_outputs
+            outputs(j) = num(arena, 0)
+            do i = 1, n_args
+                outputs(j) = outputs(j) + tangents(i)*diff(roots(j), args(i))
+            end do
+            name = unused_name(kernel_chars(spec%outputs(j))//"_d", jvp_spec%args, &
+                jvp_spec%outputs(1:j - 1))
+            jvp_spec%outputs(j) = kernel_str(name)
+        end do
+        call lower_kernel_ir(outputs, jvp_ir, ok, diagnostic)
+    end subroutine forward_kernel
 
     !> `stem`, extended by underscores until no name in `a` or `b` equals it.
     function unused_name(stem, a, b) result(name)
