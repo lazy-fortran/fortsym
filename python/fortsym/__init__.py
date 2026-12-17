@@ -1762,7 +1762,7 @@ def _pretty_expanded(text):
     return " + ".join(rendered)
 
 
-_KERNEL_TARGETS = {"fortran": 1, "cuda": 2, "python": 3}
+_KERNEL_TARGETS = {"fortran": 1, "cuda": 2, "python": 3, "warp": 4}
 
 
 def emit_kernel(name, inputs, outputs, target="fortran", *, generator=None,
@@ -1775,8 +1775,10 @@ def emit_kernel(name, inputs, outputs, target="fortran", *, generator=None,
     (a subroutine with ``real(dp)`` arguments), ``"cuda"`` (a device
     function) or ``"python"`` (``def name(inputs)`` returning one value or a
     tuple in output order; arithmetic broadcasts over NumPy arrays, functions
-    and ``pi``/``E`` need NumPy, and ``I`` is emitted as ``1j``). Fortran and
-    CUDA refuse ``I``; FortGen has no C target. Refusals raise
+    and ``pi``/``E`` need NumPy, and ``I`` is emitted as ``1j``) or ``"warp"``
+    (an NVIDIA Warp ``@wp.func`` with ``wp.float64`` arguments that Warp
+    kernels call and ``wp.Tape`` differentiates). Fortran, CUDA and Warp
+    refuse ``I``; FortGen has no C target. Refusals raise
     ``FortSymError`` instead of emitting approximate code. ``generator`` and
     ``regenerate_command`` fill the provenance banner. The source is
     generated, not proved equivalent.

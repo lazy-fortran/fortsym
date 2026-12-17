@@ -167,7 +167,7 @@ module fortsym_public_capi
         complex_expand_expr => complex_expand
     use fortsym_kernel_ir, only: kernel_ir_t, lower_kernel_ir
     use fortsym_kernel_emit, only: kernel_emit_spec_t, emit_fortran_kernel_ir, &
-        emit_cuda_device_ir, emit_python_kernel_ir, &
+        emit_cuda_device_ir, emit_python_kernel_ir, emit_warp_kernel_ir, &
         KERNEL_TARGET_FORTRAN_CPU => TARGET_FORTRAN_CPU, &
         KERNEL_TARGET_CUDA => TARGET_CUDA, KERNEL_TARGET_DEFAULT => TARGET_DEFAULT
     use fortsym_string, only: kernel_str => str
@@ -185,6 +185,7 @@ module fortsym_public_capi
     integer(c_int), parameter, public :: FORTSYM_KERNEL_FORTRAN = 1_c_int
     integer(c_int), parameter, public :: FORTSYM_KERNEL_CUDA = 2_c_int
     integer(c_int), parameter, public :: FORTSYM_KERNEL_PYTHON = 3_c_int
+    integer(c_int), parameter, public :: FORTSYM_KERNEL_WARP = 4_c_int
     integer, parameter :: MAX_KERNEL_NAME = 4096
     integer, parameter :: MAX_COMPONENTS = DIM**MAX_RANK
     integer, parameter :: SPACETIME_TENSOR_COMPONENTS = &
@@ -7905,7 +7906,8 @@ contains
             return
         end if
         select case (target)
-        case (FORTSYM_KERNEL_FORTRAN, FORTSYM_KERNEL_CUDA, FORTSYM_KERNEL_PYTHON)
+        case (FORTSYM_KERNEL_FORTRAN, FORTSYM_KERNEL_CUDA, FORTSYM_KERNEL_PYTHON, &
+                FORTSYM_KERNEL_WARP)
             continue
         case default
             call fail_reason(status, message, message_capacity, &
@@ -7950,7 +7952,7 @@ contains
         select case (target)
         case (FORTSYM_KERNEL_CUDA)
             spec%target = KERNEL_TARGET_CUDA
-        case (FORTSYM_KERNEL_PYTHON)
+        case (FORTSYM_KERNEL_PYTHON, FORTSYM_KERNEL_WARP)
             spec%target = KERNEL_TARGET_DEFAULT
         case default
             spec%target = KERNEL_TARGET_FORTRAN_CPU
@@ -7962,6 +7964,8 @@ contains
                 source = emit_cuda_device_ir(ir, spec, ok, diagnostic)
             case (FORTSYM_KERNEL_PYTHON)
                 source = emit_python_kernel_ir(ir, spec, ok, diagnostic)
+            case (FORTSYM_KERNEL_WARP)
+                source = emit_warp_kernel_ir(ir, spec, ok, diagnostic)
             case default
                 source = emit_fortran_kernel_ir(ir, spec, ok, diagnostic)
             end select
