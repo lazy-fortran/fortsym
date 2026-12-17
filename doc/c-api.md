@@ -38,8 +38,9 @@ matrix conjugation `fortsym_matrix_conjugate`, and conjugate transpose
 `fortsym_emit_kernel` emits one named scalar kernel for a list of named
 outputs and ordered real inputs through the FortGen IR backend, as a Fortran
 subroutine (`FORTSYM_KERNEL_FORTRAN`), a CUDA device function
-(`FORTSYM_KERNEL_CUDA`) or a Python function (`FORTSYM_KERNEL_PYTHON`, the
-only target that accepts the imaginary unit, as `1j`); free symbols that are
+(`FORTSYM_KERNEL_CUDA`), a Python function (`FORTSYM_KERNEL_PYTHON`, the
+only target that accepts the imaginary unit, as `1j`) or an NVIDIA Warp
+`@wp.func` in binary64 (`FORTSYM_KERNEL_WARP`); free symbols that are
 not inputs are refused;
 unsupported options, unverified antiderivatives, and limits or series outside
 their theorem fragments return `FORTSYM_UNSUPPORTED` with a diagnostic.

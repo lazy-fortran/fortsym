@@ -1220,7 +1220,8 @@ int fortsym_expr_text(const fortsym_expr *expression, char *buffer,
 enum fortsym_kernel_target {
     FORTSYM_KERNEL_FORTRAN = 1,
     FORTSYM_KERNEL_CUDA = 2,
-    FORTSYM_KERNEL_PYTHON = 3
+    FORTSYM_KERNEL_PYTHON = 3,
+    FORTSYM_KERNEL_WARP = 4
 };
 
 /* Emit one named scalar kernel through the FortGen IR backend: a Fortran
