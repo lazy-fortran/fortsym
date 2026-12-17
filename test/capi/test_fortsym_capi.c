@@ -55,6 +55,12 @@ static void check_emit_kernel(void)
                                  &required, message, sizeof message);
     assert(status == FORTSYM_OK);
     assert(strstr(source, "__device__") != NULL);
+    status = fortsym_emit_kernel("leaf", FORTSYM_KERNEL_WARP, inputs, 2, names,
+                                 outputs, 1, NULL, NULL, source, sizeof source,
+                                 &required, message, sizeof message);
+    assert(status == FORTSYM_OK);
+    assert(strstr(source, "@wp.func") != NULL);
+    assert(strstr(source, "def leaf(x: wp.float64, y: wp.float64):") != NULL);
     status = fortsym_emit_kernel("leaf", FORTSYM_KERNEL_FORTRAN, inputs, 2,
                                  names, outputs, 1, NULL, NULL, tiny,
                                  sizeof tiny, &required, message,
@@ -85,6 +91,12 @@ static void check_emit_kernel(void)
     assert(status == FORTSYM_OK);
     assert(strstr(source, "def leaf(x, y):") != NULL);
     assert(strstr(source, "return 1j") != NULL);
+    status = fortsym_emit_kernel("leaf", FORTSYM_KERNEL_WARP, inputs, 2,
+                                 names, outputs, 1, NULL, NULL, source,
+                                 sizeof source, &required, message,
+                                 sizeof message);
+    assert(status == FORTSYM_UNSUPPORTED);
+    assert(strstr(message, "unsupported Warp constant i") != NULL);
     status = fortsym_emit_kernel("leaf", FORTSYM_KERNEL_FORTRAN, inputs, 2,
                                  names, outputs, 0, NULL, NULL, source,
                                  sizeof source, &required, message,
