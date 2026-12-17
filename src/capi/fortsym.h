@@ -1221,14 +1221,17 @@ enum fortsym_kernel_target {
     FORTSYM_KERNEL_FORTRAN = 1,
     FORTSYM_KERNEL_CUDA = 2,
     FORTSYM_KERNEL_PYTHON = 3,
-    FORTSYM_KERNEL_WARP = 4
+    FORTSYM_KERNEL_WARP = 4,
+    FORTSYM_KERNEL_WARP_GRAD = 5
 };
 
 /* Emit one named scalar kernel through the FortGen IR backend: a Fortran
  * subroutine or a CUDA device function with real double inputs, in the given
  * order, and one real double output per expression; or a Python function
  * `def name(inputs):` returning one value or a tuple in output order, with
- * NumPy-broadcasting arithmetic and the imaginary unit as `1j`. Every free
+ * NumPy-broadcasting arithmetic and the imaginary unit as `1j`; or an NVIDIA
+ * Warp `@wp.func`, with FORTSYM_KERNEL_WARP_GRAD followed by a
+ * `@wp.func_grad` `<name>_vjp` from the exact derivatives. Every free
  * symbol must be an input; the imaginary unit outside Python, and functions
  * a target cannot spell, return FORTSYM_UNSUPPORTED with a diagnostic. All
  * outputs share one arena.

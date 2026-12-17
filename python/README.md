@@ -25,7 +25,9 @@ names to expressions of one arena. `target="fortran"` gives a `real(real64)`
 subroutine, `target="cuda"` a device function and `target="python"` a
 self-contained `def name(inputs):` that returns one value or a tuple in output
 order, and `target="warp"` an NVIDIA Warp `@wp.func` in binary64 that Warp
-kernels call and `wp.Tape` differentiates. Python arithmetic broadcasts over NumPy arrays; functions and `pi`/`E`
+kernels call and `wp.Tape` differentiates. `gradient=True` with `target="warp"`
+adds a `@wp.func_grad` built from FortSym's exact derivatives, which `wp.Tape`
+uses instead of differentiating the `@wp.func`. Python arithmetic broadcasts over NumPy arrays; functions and `pi`/`E`
 use NumPy (imported inside the function only when used) and `I` is emitted as
 `1j`. Fortran, CUDA and Warp refuse `I`; FortGen has no C target. Unbound functions,
 names a target cannot use and free symbols that are not inputs are refused

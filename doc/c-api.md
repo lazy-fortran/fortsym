@@ -40,7 +40,9 @@ outputs and ordered real inputs through the FortGen IR backend, as a Fortran
 subroutine (`FORTSYM_KERNEL_FORTRAN`), a CUDA device function
 (`FORTSYM_KERNEL_CUDA`), a Python function (`FORTSYM_KERNEL_PYTHON`, the
 only target that accepts the imaginary unit, as `1j`) or an NVIDIA Warp
-`@wp.func` in binary64 (`FORTSYM_KERNEL_WARP`); free symbols that are
+`@wp.func` in binary64 (`FORTSYM_KERNEL_WARP`), or that `@wp.func` with a
+`@wp.func_grad` `<name>_vjp` built from the exact derivatives, which
+`wp.Tape` then uses (`FORTSYM_KERNEL_WARP_GRAD`); free symbols that are
 not inputs are refused;
 unsupported options, unverified antiderivatives, and limits or series outside
 their theorem fragments return `FORTSYM_UNSUPPORTED` with a diagnostic.
