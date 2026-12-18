@@ -58,7 +58,7 @@ else()
     include(FetchContent)
 
     # Pinned so a fetch build is reproducible. Bump deliberately, never floating.
-    set(FORTSYM_SYMENGINE_TAG "v0.14.0" CACHE STRING
+    set(FORTSYM_SYMENGINE_TAG "v0.16.1" CACHE STRING
         "SymEngine git tag used by the fetch path")
 
     # SymEngine's own tests and benchmarks are a large share of its build time
