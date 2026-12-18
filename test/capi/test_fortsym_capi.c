@@ -86,8 +86,8 @@ static void check_emit_kernel(void)
                                  outputs, 1, NULL, NULL, source, sizeof source,
                                  &required, message, sizeof message);
     assert(status == FORTSYM_OK);
-    assert(strstr(source, "fortad --call-rule 'leaf:3:call leaf_jvp($1, $2, $1d, $2d, "
-                          "$3d)|call leaf_adjoint($1, $2, $3b, $1b, $2b)'") != NULL);
+    assert(strstr(source, "fortad --call-rule 'leaf:in,in,out:call leaf_jvp($1, $2, $1d, "
+                          "$2d, $3d)|call leaf_adjoint($1, $2, $3b, $1b, $2b)'") != NULL);
     status = fortsym_emit_kernel("leaf", FORTSYM_KERNEL_FORTRAN, inputs, 2,
                                  names, outputs, 1, NULL, NULL, tiny,
                                  sizeof tiny, &required, message,
