@@ -502,8 +502,11 @@ class NativePackageTest(unittest.TestCase):
             source = fortsym.emit_kernel("torque_leaf", names, single,
                                          target="fortad-rule")
             want = self._exact_gradient(arena, names, outputs, point)
-        self.assertIn("fortad --call-rule 'torque_leaf:in,in,in,in,in,in,in,in,in,out:"
-                      "call torque_leaf_jvp(", source)
+        # A rule longer than a source line comes in shell pieces !'...'\.
+        rule = "".join(line[2:line.rindex("'")] for line in source.splitlines()
+                       if line.startswith("!'"))
+        self.assertTrue(rule.startswith("torque_leaf:in,in,in,in,in,in,in,in,in,out:"
+                                        "call torque_leaf_jvp("), rule)
         values = ", ".join(f"{p.numerator}.0d0/{p.denominator}.0d0"
                            for p in (point[v] for v in names))
         tangent = ", ".join("1.0d0" if i == 0 else "0.0d0" for i in range(len(names)))
