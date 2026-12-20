@@ -1679,9 +1679,17 @@ contains
         type(strbuf_t), intent(inout) :: b
         character(*),   intent(in)    :: text
         integer :: start, cut, n
+        character(:), allocatable :: continuation
 
         n = len(text)
         start = 1
+        ! A directive continues on a line that repeats its sentinel.
+        continuation = "        "
+        if (index(adjustl(text), "!$omp") == 1) then
+            continuation = repeat(" ", len(text) - len_trim(adjustl(text)))//"!$omp& "
+        else if (index(adjustl(text), "!$acc") == 1) then
+            continuation = repeat(" ", len(text) - len_trim(adjustl(text)))//"!$acc& "
+        end if
 
         do while (n - start + 1 > LINE_LIMIT)
             cut = last_break(text, start, start + LINE_LIMIT - 1)
@@ -1689,7 +1697,7 @@ contains
             call b%append(text(start:cut))
             call b%append(" &")
             call b%newline()
-            call b%append("        ")
+            call b%append(continuation)
             start = cut + 1
             if (start <= n) then
                 if (text(start:start) == " ") start = start + 1
@@ -2080,7 +2088,8 @@ contains
         call validate_batch_layout(layout, [(fg_str(chars(mapped_spec%args(k))), &
             k = 1, size(mapped_spec%args))], [(fg_str(chars(mapped_spec%outputs(k))), &
             k = 1, size(mapped_spec%outputs))], &
-            [character(len=64) :: "batch_n", "batch_i", name, inner], ok, message)
+            [character(len=64) :: "batch_n", "batch_i", "batch_lo", "batch_hi", name, inner], &
+            ok, message)
         if (.not. ok) return
         ok = .false.
         n_varying = count(layout%arg_group /= 0)
@@ -2091,7 +2100,9 @@ contains
                 prefix = chars(mapped_spec%outputs(k - size(mapped_spec%args)))
             end if
             if (same_fortran_name(prefix, "batch_n") .or. &
-                same_fortran_name(prefix, "batch_i") .or. column_name(prefix)) then
+                same_fortran_name(prefix, "batch_i") .or. &
+                same_fortran_name(prefix, "batch_lo") .or. &
+                same_fortran_name(prefix, "batch_hi") .or. column_name(prefix)) then
                 message = "kernel emitter: name is reserved by the batch loop: "//prefix
                 return
             end if
