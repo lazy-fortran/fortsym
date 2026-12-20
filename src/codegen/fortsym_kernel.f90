@@ -184,8 +184,9 @@ module fortsym_kernel
         !> comment. Keeping the request in generated source lets hot device
         !> leaves opt in without imposing NVIDIA flags on every consumer.
         logical                  :: nvfortran_inline = .false.
-        !> Emit a side-effect-free Fortran subroutine.
-        logical                  :: pure_procedure = .false.
+        !> Emit a side-effect-free Fortran subroutine. A threaded batch keeps
+        !> its OpenMP loop in an impure driver around the pure column kernel.
+        logical                  :: pure_procedure = .true.
         !> Emit an elemental subroutine. Elemental dummy arguments must remain
         !> scalar; use arg_shapes/output_shapes for explicit array kernels.
         logical                  :: elemental_procedure = .false.
@@ -2059,8 +2060,6 @@ contains
             spec%mode /= KERNEL_SUBROUTINE .or. spec%ordered_output_dependencies) return
         message = "kernel emitter: batch kernels need a host Fortran target"
         if (spec%target /= TARGET_DEFAULT .and. spec%target /= TARGET_FORTRAN_CPU) return
-        message = "kernel emitter: a threaded batch cannot be pure"
-        if (team .and. spec%pure_procedure) return
         message = "kernel emitter: name is too long for the _columns suffix"
         if (len(chars(spec%name)) + 8 > 63) return
         call prepare_fortran_kernel(roots, spec, mapped_arena, mapped_roots, mapped_spec, &
@@ -2150,7 +2149,11 @@ contains
             call b%newline()
         end if
 
-        call header%append(pure_prefix//"subroutine "//name//"(batch_n")
+        if (team) then
+            call header%append("subroutine "//name//"(batch_n")
+        else
+            call header%append(pure_prefix//"subroutine "//name//"(batch_n")
+        end if
         do g = 1, size(layout%names)
             call header%append(", "//fg_chars(layout%names(g)))
         end do
@@ -2182,23 +2185,38 @@ contains
             call body%append("    "//input_type//", intent(in) :: "//chars(mapped_spec%args(j)))
             call body%newline()
         end do
-        call body%newline()
-        ! Columns of a group are contiguous sections and pass without a copy.
-        call header%reset()
-        call header%append("    call "//inner//"(batch_n")
-        do j = 1, size(mapped_spec%args)
-            g = layout%arg_group(j)
-            if (g == 0) then
-                call header%append(", "//chars(mapped_spec%args(j)))
-            else
-                call header%append(", "//section(g, layout%arg_column(j)))
-            end if
-        end do
-        do k = 1, size(mapped_spec%outputs)
-            call header%append(", "//section(layout%output_group(k), layout%output_column(k)))
-        end do
-        call header%append(")")
-        call append_wrapped(body, chars(header%to_str()))
+        if (team) then
+            ! Threads take disjoint blocks of rows; each block runs the pure
+            ! column kernel.
+            call body%append("    integer :: batch_lo, batch_hi")
+            call body%newline()
+            call body%newline()
+            call header%reset()
+            call header%append("    !$omp parallel do schedule(static) default(none) "// &
+                "private(batch_hi) shared(batch_n")
+            do g = 1, size(layout%names)
+                call header%append(", "//fg_chars(layout%names(g)))
+            end do
+            do j = 1, size(mapped_spec%args)
+                if (layout%arg_group(j) == 0) call header%append(", "// &
+                    chars(mapped_spec%args(j)))
+            end do
+            call header%append(")")
+            call append_wrapped(body, chars(header%to_str()))
+            call body%append("    do batch_lo = 1, batch_n, 1024")
+            call body%newline()
+            call body%append("        batch_hi = min(batch_n, batch_lo + 1023)")
+            call body%newline()
+            call append_inner_call("        ", "batch_hi - batch_lo + 1", "batch_lo:batch_hi")
+            call body%append("    end do")
+            call body%newline()
+            call body%append("    !$omp end parallel do")
+            call body%newline()
+        else
+            call body%newline()
+            ! Columns of a group are contiguous sections and pass without a copy.
+            call append_inner_call("    ", "batch_n", ":")
+        end if
         call body%newline()
         call body%append("contains")
         call body%newline()
@@ -2251,24 +2269,6 @@ contains
             end if
         end if
         call body%newline()
-        if (team) then
-            ! Locals are private to each thread, the columns shared.
-            call header%reset()
-            call header%append("        !$omp parallel do schedule(static) default(private) "// &
-                "shared(batch_n")
-            do j = 1, size(mapped_spec%args)
-                if (layout%arg_group(j) == 0) then
-                    call header%append(", "//chars(mapped_spec%args(j)))
-                else
-                    call header%append(", fs_a"//chars(str(j)))
-                end if
-            end do
-            do k = 1, size(mapped_spec%outputs)
-                call header%append(", fs_o"//chars(str(k)))
-            end do
-            call header%append(")")
-            call append_wrapped(body, chars(header%to_str()))
-        end if
         call body%append("        do batch_i = 1, batch_n")
         call body%newline()
         do k = 1, n_varying
@@ -2279,10 +2279,6 @@ contains
         call append_shifted(statements)
         call body%append("        end do")
         call body%newline()
-        if (team) then
-            call body%append("        !$omp end parallel do")
-            call body%newline()
-        end if
         call body%append("    end subroutine "//inner)
         call body%newline()
         call body%append("end subroutine "//name)
@@ -2311,15 +2307,39 @@ contains
             column_name = verify(text(5:), "0123456789") == 0
         end function column_name
 
-        function section(group, column) result(text)
+        function section(group, column, rows) result(text)
             integer, intent(in) :: group, column
+            character(*), intent(in) :: rows
             character(:), allocatable :: text
             if (layout%widths(group) == 0) then
                 text = fg_chars(layout%names(group))
+                if (rows /= ":") text = text//"("//rows//")"
             else
-                text = fg_chars(layout%names(group))//"(:, "//chars(str(column))//")"
+                text = fg_chars(layout%names(group))//"("//rows//", "//chars(str(column))//")"
             end if
         end function section
+
+        subroutine append_inner_call(indent, n, rows)
+            character(*), intent(in) :: indent, n, rows
+            integer :: jj, kk, gg
+
+            call header%reset()
+            call header%append(indent//"call "//inner//"("//n)
+            do jj = 1, size(mapped_spec%args)
+                gg = layout%arg_group(jj)
+                if (gg == 0) then
+                    call header%append(", "//chars(mapped_spec%args(jj)))
+                else
+                    call header%append(", "//section(gg, layout%arg_column(jj), rows))
+                end if
+            end do
+            do kk = 1, size(mapped_spec%outputs)
+                call header%append(", "//section(layout%output_group(kk), &
+                    layout%output_column(kk), rows))
+            end do
+            call header%append(")")
+            call append_wrapped(body, chars(header%to_str()))
+        end subroutine append_inner_call
 
         subroutine declare_indented(scalar_type, names)
             character(*), intent(in) :: scalar_type
