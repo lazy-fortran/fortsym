@@ -26,6 +26,7 @@ documentation.
 | Arbitrary-precision exact scalar bridge | canonical rational arithmetic | FLINT 3.6.0 `fmpq` C API, LGPL-3.0-or-later | original version/shared-link checked C ABI ownership shim and Fortran value-string wrapper; no FLINT allocation escapes |
 | Simplification architecture | Caviness, JACM 17, 1970; Moses, CACM 14, 1971 | SymEngine and SymPy public source, MIT and BSD-3-Clause | design references, no copied code |
 | Equality saturation candidate | Willsey et al., PACMPL 5, 2021, DOI 10.1145/3434304 | egg documentation, MIT | roadmap evaluation only |
+| Layered kernel verification (physics, real specification with tolerance, floating-point implementation) | none | Rattle `examples/ray_tracer/README.md` (github.com/anthropics/rattle), Apache-2.0 | roadmap design reference only, no copied code |
 | Bounded multinomial expansion | multinomial theorem, NIST DLMF 26.4 | SymEngine 0.14.0 expansion used only as a benchmark baseline | original checked composition enumerator with reusable scratch storage and a 100,000-term cap; bound failures preserve the unexpanded power |
 | Subresultant PRS | Brown, ACM TOMS 4(3), 1978, DOI 10.1145/355791.355795 | SymPy public source, BSD-3-Clause | planned polynomial milestone |
 | Multivariate factorization | Wang, *Mathematics of Computation* 32, 1978, DOI 10.1090/S0025-5718-1978-0568284-3 | SymPy public source, BSD-3-Clause | planned polynomial milestone |
