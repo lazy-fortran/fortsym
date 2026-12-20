@@ -340,10 +340,14 @@ contains
     !> fo lint finds nothing in the batches and leaves test_expression_batches
     !> wrote, two of them threaded.
     subroutine test_generated_lint()
-        integer :: stat
+        integer :: stat, probe
 
-        call execute_command_line("command -v fo > /dev/null 2>&1", exitstat=stat)
-        if (stat /= 0) then
+        ! dash returns 127 for a missing command, which gfortran turns into a
+        ! runtime error unless cmdstat is present.
+        stat = 1
+        call execute_command_line("command -v fo > /dev/null 2>&1", exitstat=stat, &
+            cmdstat=probe)
+        if (probe /= 0 .or. stat /= 0) then
             print '(a)', "SKIP: fo lint of generated kernels needs fo on PATH"
             return
         end if
