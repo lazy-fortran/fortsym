@@ -40,6 +40,7 @@ program test_fortsym_kernel_batch
     call test_compiled_batches()
     call test_expression_batches()
     call test_generated_lint()
+    call test_threaded_long_names()
     call test_private_compiler()
 
     if (nfail == 0) then
@@ -294,8 +295,47 @@ contains
         spec%batch_threaded = .false.
         src = chars(emit_fortran_batch_ir(ir, spec, good, message))
         call ok("unthreaded batch has no thread team", good .and. &
-            index(src, "parallel") == 0)
+            index(src, "parallel") == 0 .and. &
+            index(src, "call rej_columns(batch_n, x, y, a, r)") > 0)
     end subroutine test_batch_rejections
+
+    !> A threaded batch whose directive needs a continuation line compiles,
+    !> and a uniform argument named like a driver variable is refused.
+    subroutine test_threaded_long_names()
+        type(arena_t), target :: arena
+        type(expr_t) :: roots(1)
+        type(kernel_spec_t) :: spec
+        type(batch_layout_t) :: layout
+        character(:), allocatable :: message, src
+        logical :: good
+        integer :: unit, stat
+
+        layout%names = [fg_str("coordinates_of_points"), fg_str("values_at_points")]
+        layout%roles = [GROUP_INPUT, GROUP_OUTPUT]
+        layout%widths = [2, 0]
+        layout%arg_group = [1, 1, 0]
+        layout%arg_column = [2, 1, 0]
+        layout%output_group = [2]
+        layout%output_column = [1]
+        call arena%init()
+        call make_roots(1, arena, roots)
+        spec = kernel_spec_t()
+        spec%name = str("ke_long")
+        spec%args = [str("x"), str("y"), str("a")]
+        spec%outputs = [str("r")]
+        src = chars(emit_kernel_batch(roots, spec, layout, good, message, threaded=.true.))
+        call ok("long threaded batch emits "//message, good)
+        open (newunit=unit, file="klong.f90", status="replace", action="write")
+        call write_text(unit, src)
+        close (unit)
+        call execute_command_line("gfortran -fopenmp -fsyntax-only klong.f90", &
+            exitstat=stat)
+        call ok("wrapped OpenMP directive compiles", stat == 0)
+        layout%names = [fg_str("batch_hi"), fg_str("values_at_points")]
+        src = chars(emit_kernel_batch(roots, spec, layout, good, message, threaded=.true.))
+        call ok("batch refuses a group named batch_hi", .not. good .and. &
+            index(message, "batch_hi") > 0)
+    end subroutine test_threaded_long_names
 
     !> fo lint finds nothing in the batches and leaves test_expression_batches
     !> wrote, two of them threaded.
