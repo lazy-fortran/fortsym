@@ -39,6 +39,7 @@ program test_fortsym_kernel_batch
     call test_long_batch()
     call test_compiled_batches()
     call test_expression_batches()
+    call test_generated_lint()
     call test_private_compiler()
 
     if (nfail == 0) then
@@ -278,7 +279,7 @@ contains
         call fill_spec(spec, "rej")
         src = chars(emit_fortran_batch_ir(ir, spec, good, message))
         call ok("batch emits", good)
-        call_at = index(src, "call rej_columns(batch_n, x, y, a, r)")
+        call_at = index(src, "call rej_columns(batch_hi - batch_lo + 1, x(batch_lo:batch_hi)")
         loop_at = index(src, "do batch_i = 1, batch_n")
         call ok("batch module passes the columns to a loop without a call", &
             index(src, "module rej_batch_mod") > 0 .and. &
@@ -286,13 +287,34 @@ contains
             call_at > 0 .and. loop_at > call_at .and. &
             index(src(max(1, loop_at):), "call ") == 0 .and. &
             index(src, "declare simd") == 0)
-        call ok("batch defaults to a thread team", &
-            index(src, "!$omp parallel do schedule(static) default(private)") > 0)
+        call ok("batch defaults to a thread team over blocks of rows", &
+            index(src, "!$omp parallel do schedule(static) default(none)") > 0 .and. &
+            index(src, "do batch_lo = 1, batch_n, 1024") > 0 .and. &
+            index(src, "pure subroutine rej_columns") > 0)
         spec%batch_threaded = .false.
         src = chars(emit_fortran_batch_ir(ir, spec, good, message))
         call ok("unthreaded batch has no thread team", good .and. &
             index(src, "parallel") == 0)
     end subroutine test_batch_rejections
+
+    !> fo lint finds nothing in the batches and leaves test_expression_batches
+    !> wrote, two of them threaded.
+    subroutine test_generated_lint()
+        integer :: stat
+
+        call execute_command_line("command -v fo > /dev/null 2>&1", exitstat=stat)
+        if (stat /= 0) then
+            print '(a)', "SKIP: fo lint of generated kernels needs fo on PATH"
+            return
+        end if
+        call execute_command_line("rm -rf kexpr_lint && mkdir -p kexpr_lint/src && "// &
+            "cp kexpr_modules.f90 kexpr_lint/src/ && "// &
+            "printf 'name = ""kexpr_lint""\n' > kexpr_lint/fpm.toml && "// &
+            "cd kexpr_lint && fo lint > lint.txt 2>&1; grep -q 'no issues found' lint.txt", &
+            exitstat=stat)
+        if (stat /= 0) call execute_command_line("cat kexpr_lint/lint.txt")
+        call ok("generated batches and leaves pass fo lint", stat == 0)
+    end subroutine test_generated_lint
 
     subroutine write_text(unit, text)
         integer, intent(in) :: unit

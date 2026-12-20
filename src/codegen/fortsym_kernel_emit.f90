@@ -143,11 +143,9 @@ module fortsym_kernel_emit
         !> boundary, which is the accumulation path for this scalar leaf.
         integer :: precision = PRECISION_REAL64
         !! Emit the Fortran leaf as a `pure` procedure. Generated kernels only
-        !! ever call intrinsics on their arguments, so purity is always sound;
-        !! it is opt-in solely so existing committed kernels stay byte-identical
-        !! until their consumer asks for it. Ignored by the CUDA backend, which
-        !! has no such concept.
-        logical :: pure_procedure = .false.
+        !! ever call intrinsics on their arguments, so purity is always sound.
+        !! Ignored by the CUDA backend, which has no such concept.
+        logical :: pure_procedure = .true.
         !> Optional module supplying nonstandard special functions. An empty
         !> value selects the consumer-standard `fortnum_special` umbrella.
         type(str_t) :: special_module
