@@ -34,7 +34,11 @@ run configure cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
 echo "$deps" > build/.ci-deps
 run build cmake --build build -j "$jobs"
 echo "build passed"
-run ctest ctest --test-dir build --output-on-failure -j "$jobs"
+# The output of failing tests is shown, not only the summary.
+if ! ctest --test-dir build --output-on-failure -j "$jobs" > "$state/ctest.log" 2>&1; then
+    ctest --test-dir build --rerun-failed --output-on-failure 2>&1 | tail -200
+    exit 1
+fi
 grep 'tests passed' "$state/ctest.log"
 
 # Each committed generated file names its generator; regenerating must not
