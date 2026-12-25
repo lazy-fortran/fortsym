@@ -345,10 +345,11 @@ contains
         ! dash returns 127 for a missing command, which gfortran turns into a
         ! runtime error unless cmdstat is present.
         stat = 1
-        call execute_command_line("command -v fo > /dev/null 2>&1", exitstat=stat, &
-            cmdstat=probe)
+        ! Without z3, fo reports the disjoint chunks of a threaded batch as a race.
+        call execute_command_line("command -v fo > /dev/null 2>&1 && "// &
+            "command -v z3 > /dev/null 2>&1", exitstat=stat, cmdstat=probe)
         if (probe /= 0 .or. stat /= 0) then
-            print '(a)', "SKIP: fo lint of generated kernels needs fo on PATH"
+            print '(a)', "SKIP: fo lint of generated kernels needs fo and z3 on PATH"
             return
         end if
         call execute_command_line("rm -rf kexpr_lint && mkdir -p kexpr_lint/src && "// &
