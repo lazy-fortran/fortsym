@@ -119,7 +119,11 @@ intermediates become named locals. `emit(k, spec, targets[, chain,
 share_products])` with a `kernel_emit_spec_t` lowers the kernel once and
 returns one source per target (Fortran targets, `TARGET_CUDA`,
 `TARGET_METAL`); on this path a bound function or partial is read as the scalar
-argument of its name. Without `ok`, a failed emission stops with its diagnostic.
+argument of its name. The outputs are the names given to `assign`. If
+`spec%outputs` is set, it orders them, and a missing, unknown or repeated name is
+an error. A CUDA kernel `f` also gets the structures `f_in` and `f_out` and the
+overload `f_out f(const f_in &in)`, so that a call pairs arguments by name. Inputs
+that are not set are NaN. Without `ok`, a failed emission stops with its diagnostic.
 
 ## Coordinate charts and magnetic views
 
