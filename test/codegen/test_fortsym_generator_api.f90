@@ -168,8 +168,65 @@ contains
         call check('CUDA target', index(chars(sources(2)), '__device__') > 0)
         call check('bound functions are symbols on the IR path', &
             index(chars(sources(1)), 'B(') == 0 .and. index(chars(sources(1)), 'db') > 0)
+        call check('outputs are paired by name', &
+            value_of(k, words('y dy')) == '27 25' .and. &
+            value_of(k, words('dy y')) == '27 25')
+        call check_refused(k, 'y', 'dy is not listed')
+        call check_refused(k, 'y z', 'z is not assigned')
+        call check_refused(k, 'y dy y', 'y is listed twice')
+        call k%assign('y', x)
+        call check_refused(k, 'y dy', 'y is assigned twice')
         call ctx%close()
     end subroutine test_targets
+
+    !> y and dy at x = 6, b = 2, db = 0.875 from the compiled CUDA source with the
+    !> outputs in the given order: 6*2**2 + 3 = 27 and 2**2 + 2*6*2*0.875 = 25.
+    function value_of(k, outputs) result(text)
+        type(kernel_t), intent(in) :: k
+        type(str_t), intent(in) :: outputs(:)
+        character(5) :: text
+        character(256) :: compiler
+        type(kernel_emit_spec_t) :: spec
+        type(str_t), allocatable :: sources(:)
+        integer :: unit, stat
+
+        spec%name = str('named')
+        spec%args = words('x b db')
+        spec%outputs = outputs
+        sources = emit(k, spec, [TARGET_CUDA])
+        open (newunit=unit, file='named_interface.cpp', status='replace')
+        write (unit, '(a)') '#define __device__', '#define __forceinline__ inline', &
+            '#include <math.h>', '#include <stdio.h>', chars(sources(1)), &
+            'int main() {', '    named_in in;', &
+            '    in.db = 0.875; in.b = 2; in.x = 6;', &
+            '    named_out out = named(in);', &
+            '    printf("%g %g\n", out.y, out.dy);', '}'
+        close (unit)
+        call get_environment_variable('CXX', compiler, status=stat)
+        if (stat /= 0 .or. len_trim(compiler) == 0) compiler = 'c++'
+        text = 'none'
+        call execute_command_line(trim(compiler)//' named_interface.cpp -o '// &
+            'named_interface && ./named_interface > named_interface.out', exitstat=stat)
+        if (stat /= 0) return
+        open (newunit=unit, file='named_interface.out', status='old')
+        read (unit, '(a)') text
+        close (unit)
+    end function value_of
+
+    subroutine check_refused(k, outputs, reason)
+        type(kernel_t), intent(in) :: k
+        character(*), intent(in) :: outputs, reason
+        type(kernel_emit_spec_t) :: spec
+        type(str_t), allocatable :: sources(:)
+        character(:), allocatable :: message
+        logical :: ok
+
+        spec%name = str('refused')
+        spec%args = words('x b db')
+        spec%outputs = words(outputs)
+        sources = emit(k, spec, [TARGET_CUDA], ok=ok, message=message)
+        call check('refused: '//reason, .not. ok .and. index(message, reason) > 0)
+    end subroutine check_refused
 
     function jet_first(e, x) result(d)
         type(expr_t), intent(in) :: e, x
