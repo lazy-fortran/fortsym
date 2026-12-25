@@ -2,7 +2,7 @@
 ! Generator: gen_demo
 ! Regenerate with: fo exec gen_demo
 
-subroutine fortsym_demo_kernel(x, y, f, dfdx, dfdy)
+pure subroutine fortsym_demo_kernel(x, y, f, dfdx, dfdy)
     use, intrinsic :: iso_fortran_env, only: dp => real64
     implicit none
     real(dp), intent(in) :: x, y
