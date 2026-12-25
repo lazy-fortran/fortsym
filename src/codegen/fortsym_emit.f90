@@ -22,7 +22,8 @@ module fortsym_emit
     use fortsym_kernel, only: kernel_spec_t, emit_kernel
     use fortsym_kernel_ir, only: kernel_ir_t, lower_kernel_ir
     use fortsym_kernel_emit, only: kernel_emit_spec_t, emit_fortran_kernel_ir, &
-        emit_cuda_device_ir, emit_metal_device_ir, TARGET_CUDA, TARGET_METAL
+        emit_cuda_device_ir, emit_metal_device_ir, TARGET_CUDA, TARGET_METAL, &
+        PRECISION_REAL64, PRECISION_MIXED
     use fortsym_jet, only: jet_names_t, derivative_set_t, jet
     implicit none
     private
@@ -175,7 +176,9 @@ contains
 
     !> One source per target from a single lowered IR: Fortran targets,
     !> TARGET_CUDA and TARGET_METAL. Bound functions become the symbols of
-    !> their names. Without ok, a failure stops.
+    !> their names. The outputs are those that the kernel assigns. spec%outputs
+    !> may order them and must then name each of them once. Without ok, a
+    !> failure stops.
     function emit_targets(k, spec, targets, chain, share_products, ok, message) &
             result(sources)
         type(kernel_t), intent(in) :: k
@@ -189,13 +192,20 @@ contains
         type(kernel_emit_spec_t) :: each
         type(kernel_ir_t) :: ir
         type(expr_t), allocatable :: roots(:), values(:), names(:)
-        type(str_t), allocatable :: locals(:)
+        type(str_t), allocatable :: locals(:), outputs(:)
+        integer, allocatable :: order(:)
         character(:), allocatable :: why
         logical :: good
         integer :: t, j
 
         allocate (sources(size(targets)))
+        call output_order(k, spec, order, outputs, good, why)
+        if (.not. good) then
+            call report(good, why, chars(spec%name), ok, message)
+            return
+        end if
         call prepare(k, chain, .false., .true., roots, locals, values)
+        roots = roots(order)
         if (size(locals) > 0) then
             allocate (names(size(locals)))
             do j = 1, size(locals)
@@ -213,9 +223,12 @@ contains
         do t = 1, size(targets)
             each = spec
             each%target = targets(t)
+            each%outputs = outputs
             select case (targets(t))
             case (TARGET_CUDA)
                 sources(t) = emit_cuda_device_ir(ir, each, good, why)
+                if (good) sources(t) = str(chars(sources(t))// &
+                    named_interface(each))
             case (TARGET_METAL)
                 sources(t) = emit_metal_device_ir(ir, each, good, why)
             case default
@@ -225,6 +238,85 @@ contains
         end do
         call report(good, why, chars(spec%name), ok, message)
     end function emit_targets
+
+    !> Position of each output of `spec` among the assignments of `k`, which are
+    !> matched by name.
+    subroutine output_order(k, spec, order, outputs, good, why)
+        type(kernel_t), intent(in) :: k
+        type(kernel_emit_spec_t), intent(in) :: spec
+        integer, allocatable, intent(out) :: order(:)
+        type(str_t), allocatable, intent(out) :: outputs(:)
+        logical, intent(out) :: good
+        character(:), allocatable, intent(out) :: why
+        integer :: i, j
+
+        good = .false.
+        why = "the kernel assigns no output"
+        allocate (order(0), outputs(0))
+        if (.not. allocated(k%refs)) return
+        do i = 1, size(k%refs)
+            why = "output "//chars(k%refs(i))//" is assigned twice"
+            if (any([(chars(k%refs(i)) == chars(k%refs(j)), j=1, i - 1)])) return
+        end do
+        outputs = k%refs
+        if (allocated(spec%outputs)) outputs = spec%outputs
+        do i = 1, size(outputs)
+            why = "output "//chars(outputs(i))//" is listed twice"
+            if (any([(chars(outputs(i)) == chars(outputs(j)), j=1, i - 1)])) return
+            why = "output "//chars(outputs(i))//" is not assigned"
+            do j = 1, size(k%refs)
+                if (chars(outputs(i)) == chars(k%refs(j))) exit
+            end do
+            if (j > size(k%refs)) return
+            order = [order, j]
+        end do
+        do i = 1, size(k%refs)
+            why = "assigned output "//chars(k%refs(i))//" is not listed"
+            if (.not. any(order == i)) return
+        end do
+        good = .true.
+        why = ""
+    end subroutine output_order
+
+    !> The overload name(in) of a CUDA kernel with structures for its scalars, so
+    !> that a call pairs arguments by name. An input that is not set is NaN.
+    function named_interface(spec) result(source)
+        type(kernel_emit_spec_t), intent(in) :: spec
+        character(:), allocatable :: source, name, call_list
+        character(*), parameter :: NL = new_line('a')
+        integer :: i
+
+        name = chars(spec%name)
+        source = NL//"struct "//name//"_in {"//NL
+        call_list = ""
+        do i = 1, size(spec%args)
+            source = source//"    "//scalar_type(.false.)//" "//chars(spec%args(i))// &
+                " = NAN;"//NL
+            call_list = call_list//"in."//chars(spec%args(i))//", "
+        end do
+        source = source//"};"//NL//"struct "//name//"_out {"//NL
+        do i = 1, size(spec%outputs)
+            source = source//"    "//scalar_type(.true.)//" "//chars(spec%outputs(i))// &
+                ";"//NL
+            call_list = call_list//"&out."//chars(spec%outputs(i))
+            if (i < size(spec%outputs)) call_list = call_list//", "
+        end do
+        source = source//"};"//NL//"__device__ __forceinline__ "//name//"_out "//name// &
+            "(const "//name//"_in &in)"//NL//"{"//NL//"    "//name//"_out out;"//NL// &
+            "    "//name//"("//call_list//");"//NL//"    return out;"//NL//"}"//NL
+
+    contains
+
+        function scalar_type(output) result(text)
+            logical, intent(in) :: output
+            character(:), allocatable :: text
+
+            text = "float"
+            if (spec%precision == PRECISION_REAL64) text = "double"
+            if (spec%precision == PRECISION_MIXED .and. output) text = "double"
+        end function scalar_type
+
+    end function named_interface
 
     !> The roots after the known substitutions and, with a chain, the needed
     !> intermediates and their definitions. `fold` folds numbers after a
