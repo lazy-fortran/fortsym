@@ -1322,7 +1322,7 @@ contains
 
     !> The terms of a sum. For reading they go by descending degree, as in
     !> x**3 + 3*x**2 + 3*x + 1, keeping the canonical order among equal
-    !> degrees. Kernels keep the canonical order.
+    !> degrees. Kernels keep the canonical order, with a positive term in front.
     function display_order(a, id, d) result(order)
         type(arena_t), intent(in) :: a
         integer, intent(in) :: id
@@ -1334,7 +1334,18 @@ contains
         do k = 1, size(order)
             order(k) = a%arg_of(id, k)
         end do
-        if (d%id == DIA_FORTRAN .or. size(order) > 256) return
+        if (d%id == DIA_FORTRAN) then
+            ! b - a rather than -a + b, which negates a first.
+            if (d%rational_literals .and. is_negative_term(a, order(1))) then
+                do k = 2, size(order)
+                    if (is_negative_term(a, order(k))) cycle
+                    order(1:k) = [order(k), order(1:k - 1)]
+                    exit
+                end do
+            end if
+            return
+        end if
+        if (size(order) > 256) return
         allocate (degrees(size(order)))
         do k = 1, size(order)
             degrees(k) = term_degree(a, order(k))

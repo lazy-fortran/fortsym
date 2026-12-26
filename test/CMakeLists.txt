@@ -498,6 +498,7 @@ fortsym_add_test(test_fortsym_lie calculus/test_fortsym_lie.f90)
 
 fortsym_add_test(test_fortsym_cse_dag codegen/test_fortsym_cse_dag.f90)
 set_tests_properties(test_fortsym_cse_dag PROPERTIES TIMEOUT 30)
+fortsym_add_test(test_fortsym_optimize codegen/test_fortsym_optimize.f90)
 fortsym_add_test(test_fortsym_cse_reciprocal codegen/test_fortsym_cse_reciprocal.f90)
 foreach(_name IN ITEMS test_fortsym_cse_dag test_fortsym_cse_reciprocal)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/work/${_name}")
