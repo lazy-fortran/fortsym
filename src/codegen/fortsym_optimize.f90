@@ -15,10 +15,9 @@
 !>   when these are needed anyway.
 !>
 !> Each rewrite is applied where it saves operations, the most frequent first.
-!> That is the greedy algorithm of Hosangadi, Fallah and Kastner, IEEE Trans.
-!> CAD 25 (2006) 2012, with two-term divisors. The minimum itself is
-!> NP-hard, so several orders of the rewrites are tried and the cheapest
-!> program is returned, the unchanged expressions among them.
+!> This greedy search need not reach the minimum, so several orders of the
+!> rewrites are tried and the cheapest program is returned, the unchanged
+!> expressions among them.
 !>
 !> The value is kept up to rounding. A reciprocal is split but never formed
 !> from a larger one, 1/a = b/(a*b), which would be singular where b vanishes.

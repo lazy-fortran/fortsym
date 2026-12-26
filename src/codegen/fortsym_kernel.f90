@@ -382,11 +382,12 @@ contains
         end if
     end function operation_cost
 
-    !> Import the special functions the roots call, in a fixed order, from
+    !> Import the special functions the roots and temporaries call, in a fixed order, from
     !> spec%special_module (default fortnum_special).
-    subroutine append_special_use(b, roots, spec)
+    subroutine append_special_use(b, roots, res, spec)
         type(strbuf_t), intent(inout) :: b
         type(expr_t), intent(in) :: roots(:)
+        type(cse_result_t), intent(in) :: res
         type(kernel_spec_t), intent(in) :: spec
         character(len=16), parameter :: heads(6) = [character(len=16) :: &
             "besseli", "besselk", "elliptic_k", "elliptic_e", &
@@ -407,6 +408,9 @@ contains
         n = 0
         do k = 1, size(roots)
             call collect_function_nodes(a, roots(k)%id, visited, names, counts, n)
+        end do
+        do k = 1, res%n
+            call collect_function_nodes(a, res%definitions(k), visited, names, counts, n)
         end do
         first = .true.
         module_name = chars(spec%special_module)
@@ -2226,7 +2230,7 @@ contains
         call header%append(")")
         call append_wrapped(body, chars(header%to_str()))
         call append_kind_use(body, mapped_spec%precision, kind_alias)
-        call append_special_use(body, mapped_roots, mapped_spec)
+        call append_special_use(body, mapped_roots, res, mapped_spec)
         call body%append("    implicit none")
         call body%newline()
         call body%append("    integer, intent(in) :: batch_n")
@@ -3341,7 +3345,7 @@ contains
                 kind_alias//" => real64")
         end if
         call b%newline()
-        call append_special_use(b, roots, spec)
+        call append_special_use(b, roots, res, spec)
         call b%append("    implicit none")
         call b%newline()
 

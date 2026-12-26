@@ -4,7 +4,7 @@ program test_fortsym_optimize
     ! checked by emit_kernel, which evaluates the printed statements and the
     ! original expressions in real128 and refuses a difference.
     use fortsym_arena, only: arena_t
-    use fortsym_expr, only: expr_t, sym, operator(+), operator(-), operator(*), &
+    use fortsym_expr, only: expr_t, sym, func, operator(+), operator(-), operator(*), &
         operator(/), operator(**)
     use fortsym_kernel, only: kernel_spec_t, emit_kernel
     use fortsym_optimize, only: program_cost
@@ -29,6 +29,7 @@ program test_fortsym_optimize
     ! A square beside single powers of its base: replacing a power that is
     ! not there once made the rewriting run forever.
     call check('square and single powers', [a**2*b, a*c, a**2*c, a**4*d], 6)
+    call check_import()
     if (failures > 0) error stop 1
     print '(a)', 'PASS: optimizer reaches the known operation counts'
 contains
@@ -56,4 +57,19 @@ contains
             '; ', message
         print '(a)', chars(source)
     end subroutine check
+    !> A special function that only a temporary calls still needs its import.
+    subroutine check_import()
+        type(kernel_spec_t) :: spec
+        character(:), allocatable :: source
+        type(expr_t) :: k
+
+        k = func('elliptic_k', [x])
+        spec%name = str('kernel_of_test')
+        spec%args = [str('a'), str('b'), str('x')]
+        spec%outputs = [str('r1'), str('r2')]
+        source = chars(emit_kernel([a*k, b*k], spec))
+        if (index(source, 'only: ellip_k') > 0) return
+        failures = failures + 1
+        print '(a)', 'FAIL import of a special function', source
+    end subroutine check_import
 end program test_fortsym_optimize

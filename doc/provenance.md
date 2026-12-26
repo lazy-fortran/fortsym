@@ -370,7 +370,5 @@ error analysis. The printed statements are read back with the native Fortran
 parser and evaluated in order. The native arena and parser are reused. No
 third-party implementation or fixture was copied.
 
-`src/codegen/fortsym_optimize.f90` is original. It applies two-term divisors
-greedily, as described by Hosangadi, Fallah and Kastner, "Optimizing
-polynomial expressions by algebraic factorization and common subexpression
-elimination", IEEE Trans. CAD 25 (2006) 2012-2022. No code was adapted.
+`src/codegen/fortsym_optimize.f90` is original: a greedy search for shared
+pairs of factors and terms and for common factors.
