@@ -21,6 +21,8 @@
 !>
 !> The value is kept up to rounding. A reciprocal is split but never formed
 !> from a larger one, 1/a = b/(a*b), which would be singular where b vanishes.
+!> A sum written inside a sum, s - (b - a), stays one: with a small s and
+!> large, nearly equal a and b, the sum of the three loses the value.
 module fortsym_optimize
     use, intrinsic :: iso_fortran_env, only: int64, real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -77,6 +79,8 @@ module fortsym_optimize
         integer :: kind = LEAF
         integer :: id = 0
         logical :: shareable = .true.
+        !> A sum that the expressions hold inside another one.
+        logical :: grouped = .false.
         type(edge_t), allocatable :: e(:)
         integer, allocatable :: n(:)
     end type value_t
@@ -355,6 +359,7 @@ contains
         to%kind = from%kind
         to%id = from%id
         to%shareable = from%shareable
+        to%grouped = from%grouped
         call move_alloc(from%e, to%e)
         call move_alloc(from%n, to%n)
     end subroutine move_value
@@ -588,6 +593,8 @@ contains
                     do k = 1, size(parts)
                         parts(k) = edge_of(a%arg_of(id, k))
                         if (.not. g%ok) return
+                        if (parts(k)%v == ONE) cycle
+                        if (g%v(parts(k)%v)%kind == SUM_OF) g%v(parts(k)%v)%grouped = .true.
                     end do
                     out = sum_edge(g, coef_t(), parts)
                 case (NK_MUL)
@@ -817,7 +824,8 @@ contains
                     part = mapped_edge(g%v(v)%e(k))
                     merges = .false.
                     if (part%v /= ONE) merges = new%v(part%v)%kind == SUM_OF .and. &
-                        uses(g%v(v)%e(k)%v) == 1 .and. is_unit(part%c)
+                        uses(g%v(v)%e(k)%v) == 1 .and. is_unit(part%c) .and. &
+                        .not. new%v(part%v)%grouped
                     if (merges) then
                         f = new%v(part%v)%e
                         do j = 1, size(f)
@@ -829,6 +837,9 @@ contains
                     end if
                 end do
                 out = sum_edge(new, coef_t(), e)
+                if (g%v(v)%grouped .and. out%v /= ONE) then
+                    if (new%v(out%v)%kind == SUM_OF) new%v(out%v)%grouped = .true.
+                end if
             case (RECIPROCAL)
                 part = mapped(g%v(v)%e(1)%v)
                 out = reciprocal_edge(new, part)
@@ -1599,9 +1610,7 @@ contains
     contains
         recursive integer function edge_node(e) result(id)
             type(edge_t), intent(in) :: e
-            type(edge_t) :: term
-            integer, allocatable :: args(:)
-            integer :: k
+            integer :: args(2)
 
             associate (a => roots(1)%a)
                 if (e%v == ONE) then
@@ -1611,13 +1620,7 @@ contains
                 if (e%c%p < 0_int64 .and. g%v(e%v)%kind == SUM_OF .and. uses(e%v) == 1 .and. &
                     is_unit(e%c)) then
                     ! -(a - b) reads b - a.
-                    allocate (args(size(g%v(e%v)%e)))
-                    do k = 1, size(args)
-                        term = g%v(e%v)%e(k)
-                        term%c = negative(term%c)
-                        args(k) = edge_node(term)
-                    end do
-                    id = a%add(args)
+                    id = negative_sum(e%v)
                     return
                 end if
                 id = value_node(e%v)
@@ -1626,6 +1629,38 @@ contains
                 id = a%mul(args)
             end associate
         end function edge_node
+
+        !> Term of a sum. An addition inside an addition would lose its
+        !> brackets, so a grouped sum is always subtracted: s - (b - a).
+        recursive integer function term_node(e) result(id)
+            type(edge_t), intent(in) :: e
+
+            id = 0
+            if (e%v /= ONE) then
+                if (g%v(e%v)%grouped .and. uses(e%v) == 1 .and. is_unit(e%c)) then
+                    if (e%c%p > 0_int64) then
+                        id = negative_sum(e%v)
+                    else
+                        id = value_node(e%v)
+                    end if
+                    id = roots(1)%a%mul([roots(1)%a%int(-1_int64), id])
+                end if
+            end if
+            if (id == 0) id = edge_node(e)
+        end function term_node
+
+        recursive integer function negative_sum(v) result(id)
+            integer, intent(in) :: v
+            type(edge_t) :: term
+            integer :: args(size(g%v(v)%e)), k
+
+            do k = 1, size(args)
+                term = g%v(v)%e(k)
+                term%c = negative(term%c)
+                args(k) = term_node(term)
+            end do
+            id = roots(1)%a%add(args)
+        end function negative_sum
 
         integer function number(c) result(id)
             type(coef_t), intent(in) :: c
@@ -1658,7 +1693,7 @@ contains
                 case (SUM_OF)
                     allocate (args(size(g%v(v)%e)))
                     do k = 1, size(args)
-                        args(k) = edge_node(g%v(v)%e(k))
+                        args(k) = term_node(g%v(v)%e(k))
                     end do
                     id = a%add(args)
                 case (PRODUCT_OF)
