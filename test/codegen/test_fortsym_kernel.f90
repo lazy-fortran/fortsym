@@ -1702,6 +1702,7 @@ contains
 
     !> Long statements must be continued, and never broken inside a literal.
     subroutine test_line_wrapping()
+        type(kernel_spec_t) :: spec
         type(arena_t), target :: a
         type(expr_t) :: roots(1)
         type(expr_t) :: variables(5), values(4), cotangents(4), products(5)
@@ -1789,8 +1790,10 @@ contains
             call ok("cubic VJP simplification succeeds", simplified%ok)
             if (simplified%ok) products(k) = simplified%value
         end do
-        code = chars(emit_kernel(products, spec_for("k", product_args, &
-            product_outputs)))
+        ! Shared products leave no power in the optimized form.
+        spec = spec_for("k", product_args, product_outputs)
+        spec%exact = .true.
+        code = chars(emit_kernel(products, spec))
         call ok("power operator is exercised", index(code, "**") > 0)
         call ok("never splits the power operator", .not. contains_split_power(code))
     end subroutine test_line_wrapping

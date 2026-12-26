@@ -20,6 +20,7 @@ module fortsym_kernel
     use fortsym_expr, only: expr_t, operator(**)
     use fortsym_diff, only: tidy_numbers
     use fortsym_chain, only: fold_numbers
+    use fortsym_optimize, only: program_t, optimize_program
     use fortsym_rewrite_check, only: check_rewrites, check_statements
     use fortsym_eval, only: binding_t, eval_expr
     use fortsym_exact, only: exact_to_real
@@ -28,7 +29,7 @@ module fortsym_kernel
     use fortsym_context, only: kernel_binding_t, active_bindings
     use fortsym_print, only: print_expr_sub, &
         fortran_roots_representable, fortran_roots_representable_kind, &
-        binding_omits_arguments
+        binding_omits_arguments, binding_matches
     use fortsym_names, only: valid_fortran_name, same_fortran_name, &
         map_fortran_names
     use fortsym_kernel_target, only: TARGET_DEFAULT_VALUE => TARGET_DEFAULT, &
@@ -216,7 +217,11 @@ module fortsym_kernel
 
     !> Which nodes became temporaries, and in what order they must be assigned.
     type :: cse_result_t
+        !> Node printed as names(k) wherever it occurs.
         integer,     allocatable :: ids(:)
+        !> Node assigned to names(k). It differs from ids(k) when the
+        !> temporary is a partial sum or product, which is no node of its own.
+        integer,     allocatable :: definitions(:)
         type(str_t), allocatable :: names(:)
         integer                  :: n = 0
         !> Temporaries 1..root_end(k) are all those the roots 1..k need.
@@ -609,7 +614,7 @@ contains
         res%n = 0
         allocate (res%root_end(size(roots)), source=0)
         if (size(roots) == 0) then
-            allocate (res%ids(0), res%names(0))
+            allocate (res%ids(0), res%definitions(0), res%names(0))
             return
         end if
 
@@ -634,7 +639,57 @@ contains
                 threshold, bindings, recip_of, hoist, always)
             res%root_end(k) = res%n
         end do
+        res%definitions = res%ids
     end function cse_analyse
+
+    !> The temporaries of a kernel. `roots` then read them: sharing whole
+    !> nodes leaves the roots as they are, the optimizer rewrites them.
+    subroutine plan_temporaries(roots, spec, res)
+        type(expr_t), intent(inout) :: roots(:)
+        type(kernel_spec_t), intent(in) :: spec
+        type(cse_result_t), intent(out) :: res
+        type(program_t) :: program
+        logical, allocatable :: opaque(:)
+        integer :: k
+
+        if (size(roots) > 0 .and. spec%cse_level == CSE_FULL .and. .not. spec%exact &
+            .and. .not. spec%ordered_output_dependencies) then
+            allocate (opaque(roots(1)%a%size()), source=.false.)
+            if (allocated(spec%bindings)) then
+                do k = 1, size(opaque)
+                    opaque(k) = is_bound(roots(1)%a, k, spec%bindings)
+                end do
+            end if
+            program = optimize_program(roots, opaque, constants_of(spec))
+            if (program%ok) then
+                res%n = size(program%symbols)
+                res%ids = program%symbols
+                res%definitions = program%definitions
+                res%root_end = program%root_end
+                allocate (res%names(res%n))
+                roots = program%roots
+                return
+            end if
+        end if
+        res = cse_analyse(roots, "t", spec%cse_level, spec%remat_threshold, &
+            spec%bindings, spec%reciprocal_temporaries .or. .not. spec%exact, &
+            constants_of(spec))
+    end subroutine plan_temporaries
+
+    !> Whether the printer replaces the applied function `id` by a binding.
+    logical function is_bound(a, id, bindings) result(bound)
+        type(arena_t), intent(in) :: a
+        integer, intent(in) :: id
+        type(kernel_binding_t), intent(in) :: bindings(:)
+        integer :: k
+
+        bound = .false.
+        if (a%kind_of(id) /= NK_FUNC) return
+        do k = 1, size(bindings)
+            bound = binding_matches(a, id, bindings(k))
+            if (bound) return
+        end do
+    end function is_bound
 
     !> The fastest form of `e` with the same value up to rounding: the
     !> rewrites of fold_numbers; every subexpression without symbols, such as
@@ -1070,27 +1125,24 @@ contains
         allocate (tokens(a%size()))
         allocate (known(a%size()), source=.false.)
         ! The one root whose value needs each node, or -1 when several do.
-        ! Arena nodes are interned bottom-up, so every child precedes its
-        ! parents.
         allocate (label(a%size()), source=0)
         do k = 1, size(roots)
-            call share(label(roots(k)%id), k)
+            call share(roots(k)%id, k)
         end do
-        do k = a%size(), 1, -1
-            if (label(k) == 0) cycle
-            do j = 1, a%nargs_of(k)
-                call share(label(a%arg_of(k, j)), label(k))
-            end do
+        ! A definition is needed by the roots that need its temporary.
+        do k = res%n, 1, -1
+            call share(res%definitions(k), label(res%ids(k)))
         end do
         do k = 1, res%n
             owner = label(res%ids(k))
             j = 0
-            if (allocated(spec%constant_ids)) j = findloc(spec%constant_ids, res%ids(k), 1)
+            if (allocated(spec%constant_ids)) &
+                j = findloc(spec%constant_ids, res%definitions(k), 1)
             if (j > 0) then
                 stem = chars(spec%constant_stems(j))
                 owner = 0
             else
-                stem = node_stem(a, res%ids(k), tokens, known)
+                stem = node_stem(a, res%definitions(k), tokens, known)
             end if
             if (owner > 0) stem = mnemonic_owned(stem, root_name(spec, owner))
             res%names(k) = str(pool%claim(prefix//stem))
@@ -1099,14 +1151,20 @@ contains
             known(res%ids(k)) = .true.
         end do
     contains
-        pure subroutine share(node_label, by)
-            integer, intent(inout) :: node_label
-            integer, intent(in) :: by
-            if (node_label == 0) then
-                node_label = by
-            else if (node_label /= by) then
-                node_label = -1
+        recursive subroutine share(id, by)
+            integer, intent(in) :: id, by
+            integer :: before, child
+
+            before = label(id)
+            if (before == 0) then
+                label(id) = by
+            else if (before /= by) then
+                label(id) = -1
             end if
+            if (label(id) == before) return
+            do child = 1, a%nargs_of(id)
+                call share(a%arg_of(id, child), label(id))
+            end do
         end subroutine share
     end subroutine name_temporaries
 
@@ -1642,7 +1700,7 @@ contains
             integer, intent(in) :: k
 
             tmp%a => roots(1)%a
-            tmp%id = res%ids(k)
+            tmp%id = res%definitions(k)
             tmp%generation = roots(1)%generation
             ! Each temporary may refer to earlier temporaries but not to itself,
             ! so the substitution table is truncated to what precedes it.
@@ -1870,10 +1928,7 @@ contains
             end if
         end if
 
-        res = cse_analyse(mapped_roots, "t", mapped_spec%cse_level, &
-            mapped_spec%remat_threshold, mapped_spec%bindings, &
-            mapped_spec%reciprocal_temporaries .or. .not. mapped_spec%exact, &
-            constants_of(mapped_spec))
+        call plan_temporaries(mapped_roots, mapped_spec, res)
         if (.not. mapped_spec%array_temporaries) &
             call name_temporaries(res, mapped_roots, mapped_spec)
 
@@ -2108,10 +2163,7 @@ contains
             end if
         end do
 
-        res = cse_analyse(mapped_roots, "t", mapped_spec%cse_level, &
-            mapped_spec%remat_threshold, mapped_spec%bindings, &
-            mapped_spec%reciprocal_temporaries .or. .not. mapped_spec%exact, &
-            constants_of(mapped_spec))
+        call plan_temporaries(mapped_roots, mapped_spec, res)
         call name_temporaries(res, mapped_roots, mapped_spec, &
             [fg_str("batch_n"), fg_str("batch_i"), fg_str(name), fg_str(inner), &
             layout%names])
