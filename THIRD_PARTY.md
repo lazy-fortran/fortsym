@@ -13,6 +13,7 @@ retain their own licences and copyright notices:
 | MPC | LGPL-3.0-or-later | [GNU MPC](https://www.multiprecision.org/mpc/) |
 | FortGen | MIT | [FortGen](https://github.com/lazy-fortran/fortgen) |
 | FortPlot | MIT | [FortPlot](https://github.com/lazy-fortran/fortplot) |
+| fortstd | MIT | [fortstd](https://github.com/lazy-fortran/fortstd) |
 
 Yacas was started by Ayal Pinkus and includes contributions by Serge Winitzki,
 Jitse Niesen, Grzegorz Mazur and the other contributors listed in its `AUTHORS`
