@@ -59,6 +59,7 @@ program test_fortsym_kernel
     call test_explicit_regeneration_command()
     call test_generator_revision()
     call test_module_wrapper()
+    call test_module_member()
     call test_intrinsic_integer_argument_is_real()
     call test_array_subscript_stays_integer()
     call test_complex_kernel()
@@ -975,6 +976,36 @@ contains
             call ok("module-wrapped kernel runs", stat == 0)
         end if
     end subroutine test_module_wrapper
+
+    !> Two kernels of a module whose header holds the import and `implicit none`.
+    subroutine test_module_member()
+        type(arena_t), target :: a
+        type(kernel_spec_t) :: spec
+        character(:), allocatable :: code
+        integer :: unit, stat
+
+        call a%init()
+        spec = spec_for("square", X_ARGS, R_OUT)
+        spec%module_member = .true.
+        code = chars(emit_kernel([parsed(a, "x*x/2")], spec))
+        spec%name = str("cube")
+        code = code//chars(emit_kernel([parsed(a, "x^3")], spec))
+        call ok("module members repeat no header", index(code, "implicit none") == 0 &
+            .and. index(code, "iso_fortran_env") == 0 .and. index(code, "Generat") == 0)
+        open (newunit=unit, file="./fortsym_gen_member.f90", status="replace", action="write")
+        write (unit, "(a)") "module members", &
+            "  use, intrinsic :: iso_fortran_env, only: dp => real64", &
+            "  implicit none", "  private :: dp", "contains", code, "end module members", &
+            "program drive_members", "  use members", "  implicit none", &
+            "  double precision :: r", "  call square(3d0, r)", &
+            "  if (abs(r - 4.5d0) > 1d-14) error stop 1", "  call cube(2d0, r)", &
+            "  if (abs(r - 8d0) > 1d-14) error stop 2", "end program drive_members"
+        close (unit)
+        call execute_command_line("gfortran -J . -o ./fortsym_gen_member "// &
+            "./fortsym_gen_member.f90 > ./fortsym_gen_member.log 2>&1 && "// &
+            "./fortsym_gen_member", exitstat=stat)
+        call ok("module members compile and evaluate", stat == 0)
+    end subroutine test_module_member
 
     subroutine test_intrinsic_integer_argument_is_real()
         type(arena_t), target :: a
