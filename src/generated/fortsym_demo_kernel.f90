@@ -7,18 +7,17 @@ pure subroutine fortsym_demo_kernel(x, y, f, dfdx, dfdy)
     implicit none
     real(dp), intent(in) :: x, y
     real(dp), intent(out) :: f, dfdx, dfdy
-    real(dp) :: x_y, sin_x_y, exp_x_y, cos_x_y, inv_cos_x_y_p_one, prod, total
+    real(dp) :: x_y, sin_x_y, cos_x_y, inv_cos_x_y_p_one, prod, prod_p_sin_x_y_total
 
     x_y = x*y
     sin_x_y = sin(x_y)
-    exp_x_y = exp(x_y)
     cos_x_y = cos(x_y)
     inv_cos_x_y_p_one = 1.0_dp/(cos_x_y + 1)
-    prod = exp_x_y*inv_cos_x_y_p_one
-    total = cos_x_y*sin_x_y*2 + exp_x_y*sin_x_y*inv_cos_x_y_p_one**2 + prod
-    f = sin_x_y**2 + prod
-    dfdx = y*total
-    dfdy = x*total
+    prod = inv_cos_x_y_p_one*exp(x_y)
+    prod_p_sin_x_y_total = prod + sin_x_y*(cos_x_y*2 + inv_cos_x_y_p_one*prod)
+    f = prod + sin_x_y**2
+    dfdx = prod_p_sin_x_y_total*y
+    dfdy = prod_p_sin_x_y_total*x
 
 end subroutine fortsym_demo_kernel
 
