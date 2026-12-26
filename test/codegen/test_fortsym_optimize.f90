@@ -30,6 +30,7 @@ program test_fortsym_optimize
     ! not there once made the rewriting run forever.
     call check('square and single powers', [a**2*b, a*c, a**2*c, a**4*d], 6)
     call check_import()
+    call check_grouping()
     if (failures > 0) error stop 1
     print '(a)', 'PASS: optimizer reaches the known operation counts'
 contains
@@ -72,4 +73,19 @@ contains
         failures = failures + 1
         print '(a)', 'FAIL import of a special function', source
     end subroutine check_import
+
+    !> The bracket of a - (b - x) survives: with b = x = 1e20 the sum of the three
+    !> terms from the left is zero.
+    subroutine check_grouping()
+        type(kernel_spec_t) :: spec
+        character(:), allocatable :: source
+
+        spec%name = str('kernel_of_test')
+        spec%args = [str('a'), str('b'), str('c'), str('x')]
+        spec%outputs = [str('r1')]
+        source = chars(emit_kernel([c*(a - (b - x))], spec))
+        if (index(source, 'a - (b - x)') > 0 .or. index(source, 'a + (x - b)') > 0) return
+        failures = failures + 1
+        print '(a)', 'FAIL grouping of a sum', source
+    end subroutine check_grouping
 end program test_fortsym_optimize
