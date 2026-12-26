@@ -104,9 +104,8 @@ program test_fortsym_cse_reciprocal
     end if
     print '(a)', 'PASS: leaf shared by two roots'
 
-    ! A sum prints a negated term as a subtraction of its operand, so a shared
-    ! -(x + y + z) must name x + y + z for the sums that subtract it. The
-    ! derivatives of x*y*z*(1 - x - y - z) after simplify share it.
+    ! The derivatives of x*y*z*(1 - x - y - z) after simplify subtract
+    ! x + y + z, which must be computed once, in one named value or another.
     engine = make_native_engine(arena)
     d = x*y*z*(1 - x - y - z)
     bubble(1) = d
@@ -128,11 +127,12 @@ program test_fortsym_cse_reciprocal
     spec%outputs(3) = str('c')
     spec%outputs(4) = str('d')
     source = chars(emit_kernel(bubble, spec))
-    if (index(source, '= x + y + z') == 0) then
+    if (index(source, 'x + y + z') == 0 .or. &
+        index(source, 'x + y + z') /= index(source, 'x + y + z', back=.true.)) then
         print '(a)', source
-        error stop 'operand of a shared negation was not named'
+        error stop 'operand of a shared negation is not computed once'
     end if
-    print '(a)', 'PASS: operand of a shared negation named once'
+    print '(a)', 'PASS: operand of a shared negation computed once'
 
 contains
 
