@@ -20,7 +20,7 @@ module fortsym_quadratic_linalg
     !> Elimination is Gauss-Jordan with exact pivoting. A pivot is rejected
     !> only when it is exactly zero, never when it is small, because there is
     !> no such thing as small here.
-    use fortsym_quadratic, only: quadratic_t, quad_rational, quad_add, &
+    use fortsym_quadratic, only: quadratic_t, quad_rational, &
         quad_sub, quad_mul, quad_div, quad_is_zero, quad_neg
     implicit none
     private

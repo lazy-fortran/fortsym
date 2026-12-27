@@ -5,7 +5,7 @@ program test_fortsym_quadratic_linalg
     ! original matrix and the residual must be exactly zero, not small. Where a
     ! system has no solution or a family of them, the test asserts the reported
     ! status, because the caller's construction depends on telling those apart.
-    use fortsym_quadratic, only: quadratic_t, quad, quad_rational, quad_root, &
+    use fortsym_quadratic, only: quadratic_t, quad_rational, quad_root, &
         quad_add, quad_sub, quad_mul, quad_is_zero, quad_equal
     use fortsym_quadratic_linalg
     implicit none

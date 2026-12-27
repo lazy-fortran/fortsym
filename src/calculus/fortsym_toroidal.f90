@@ -7,7 +7,7 @@ module fortsym_toroidal
     use, intrinsic :: iso_fortran_env, only: int64
     use fortsym_arena, only: arena_t
     use fortsym_expr, only: expr_t, rat, sin, cos, sinh, cosh, sqrt, &
-        legendrep, legendreq, operator(+), operator(-), operator(*), &
+        legendrep, legendreq, operator(-), operator(*), &
         operator(/)
     use fortsym_chart, only: chart_t, chart_create, DIM
     implicit none

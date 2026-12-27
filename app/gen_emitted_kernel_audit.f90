@@ -1,7 +1,7 @@
 program gen_emitted_kernel_audit
     use fortsym_arena, only: arena_t
     use fortsym_expr, only: expr_t, sym, operator(+), operator(-), &
-        operator(*), operator(/), operator(**)
+        operator(/), operator(**)
     use fortsym_products, only: jvp, vjp
     use fortsym_kernel, only: kernel_spec_t, emit_kernel
     use fortsym_rigorous_emit, only: rigorous_kernel_spec_t, interval_runtime, &

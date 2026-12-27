@@ -12,7 +12,7 @@ program gen_taylor_demo
     use fortsym_string, only: str_t, str, chars
     use fortsym_arena, only: arena_t
     use fortsym_expr, only: expr_t, sym, sin, exp, num, &
-        operator(+), operator(-), operator(*), operator(/)
+        operator(-), operator(/)
     use fortsym_kernel_taylor, only: taylor_emit_spec_t, emit_taylor_step
     implicit none
 

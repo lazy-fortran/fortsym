@@ -1,7 +1,7 @@
 program test_fortsym_subs
     use fortsym_arena, only: arena_t
     use fortsym_expr, only: expr_t, sym, func, operator(+), operator(*), &
-        operator(**), operator(==)
+        operator(==)
     use fortsym_subs, only: subs, subs_many
     implicit none
 

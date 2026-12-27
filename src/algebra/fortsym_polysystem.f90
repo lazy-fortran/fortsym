@@ -12,7 +12,7 @@ module fortsym_polysystem
     ! when the others vanish there. Every solution is finally substituted back
     ! into the original equations.
     use fortsym_arena, only: NK_INT, NK_RAT
-    use fortsym_expr, only: expr_t, num, operator(+), operator(-), operator(*), &
+    use fortsym_expr, only: expr_t, num, operator(+), operator(-), &
         operator(==)
     use fortsym_subs, only: subs
     use fortsym_numeric, only: numeric_value

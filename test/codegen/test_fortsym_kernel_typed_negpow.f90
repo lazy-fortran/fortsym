@@ -7,7 +7,6 @@ program test_fortsym_kernel_typed_negpow
     ! checks the emitted TEXT never contains the unparenthesized form --
     ! a property of the Fortran language grammar itself, not of the
     ! emitter's own logic, so it is not circular.
-    use, intrinsic :: iso_fortran_env, only: int64
     use fortsym_string, only: str_t, str, chars
     use fortsym_arena, only: arena_t
     use fortsym_expr, only: expr_t, sym, num, operator(+), operator(/)

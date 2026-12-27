@@ -14,8 +14,8 @@ program test_fortsym_rk
     use, intrinsic :: iso_fortran_env, only: int64, dp => real64
     use fortsym_string, only: str_t, str, chars
     use fortsym_rk, only: butcher_t, rk_from_rows, rk_is_consistent, &
-        rk_attains_order, rk_error_weights, rk_is_fsal, rk_weight_sum, &
-        rk_order_residuals, rk_order_residuals_into, rk_error_weights_into, rk_is_zero, &
+        rk_attains_order, rk_is_fsal, rk_weight_sum, &
+        rk_order_residuals_into, rk_error_weights_into, rk_is_zero, &
         rk_order_residuals_real_into
     use fortsym_rk_trees, only: tree_table_t, build_rooted_trees, &
         tree_count_of_order, tree_gamma

@@ -27,7 +27,6 @@ module fortsym_engine_yacas
     use fortsym_print, only: print_expr_in
     use fortsym_parse, only: parse_expr_in
     use fortsym_engine, only: engine_t, engine_result_t, wall_seconds, &
-        VERDICT_UNKNOWN, VERDICT_TRUE, &
         CAP_SIMPLIFY, CAP_EXPAND, CAP_FACTOR, CAP_INTEGRATE, CAP_LIMIT, &
         CAP_SOLVE, CAP_DIFF, resource_limit_t
     implicit none

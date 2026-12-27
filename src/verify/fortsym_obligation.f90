@@ -14,7 +14,7 @@ module fortsym_obligation
     use, intrinsic :: iso_fortran_env, only: int64, output_unit
     use fortsym_arena, only: arena_t, NK_SYM, NK_FUNC, NK_ADD
     use fortsym_expr, only: expr_t, rat
-    use fortsym_string, only: str_t, strbuf_t, str, chars
+    use fortsym_string, only: str_t, str, chars
     use fortsym_engine, only: engine_result_t, VERDICT_TRUE, VERDICT_FALSE
     use fortsym_engine_native, only: native_engine_t, make_native_engine
     use fortsym_engine_symengine, only: symengine_engine_t, make_symengine_engine

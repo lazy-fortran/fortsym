@@ -19,7 +19,7 @@ module fortsym_limit_rules
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_ADD, NK_MUL, NK_POW, &
         NK_FUNC
     use fortsym_string, only: chars
-    use fortsym_expr, only: expr_t, sym, num, exp, log, sin, cos, sqrt, oo_expr, &
+    use fortsym_expr, only: expr_t, sym, num, exp, log, sin, cos, &
         pi_expr, &
         operator(+), operator(-), operator(*), operator(/), operator(**), &
         operator(==)
@@ -31,7 +31,7 @@ module fortsym_limit_rules
     use fortsym_poly, only: poly_together
     use fortsym_limits, only: limit_of, limit_value_t, limit_point_t, &
         plus_infinity, LIMIT_FINITE, LIMIT_PLUS_INF, LIMIT_MINUS_INF, &
-        AT_FINITE, AT_PLUS_INF, AT_MINUS_INF, FROM_ABOVE, FROM_BELOW, TWO_SIDED
+        AT_PLUS_INF, AT_MINUS_INF, FROM_ABOVE, FROM_BELOW, TWO_SIDED
     use fortsym_engine, only: engine_result_t
     use fortsym_engine_native, only: native_engine_t, make_native_engine
     use fortsym_gruntz, only: gruntz_limit

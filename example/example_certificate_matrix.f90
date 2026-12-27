@@ -11,7 +11,7 @@
 program example_certificate_matrix
     use, intrinsic :: iso_fortran_env, only: real64, int64
     use fortsym, only: arena_t, expr_t, sym, num, rat, operator(+), operator(-), &
-        operator(*), operator(/), operator(**), numeric_value, str, chars
+        operator(*), operator(/), numeric_value, str, chars
     use fortsym_subs, only: subs_many
     use fortsym_obligation, only: obligation_ledger_t, ledger_holds, ledger_report
     use fortsym_certificate, only: operator_split_t, split_bounds_t, &

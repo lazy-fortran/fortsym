@@ -23,9 +23,8 @@ program test_fortsym_poly
     !     that it declines instead of guessing: Factor on a quartic with no
     !     rational root, and a floating-point coefficient anywhere.
     use, intrinsic :: iso_fortran_env, only: real64, int64
-    use fortsym_string, only: chars
     use fortsym_arena, only: arena_t, NK_INT
-    use fortsym_expr, only: expr_t, sym, num, rat, real_expr, sin, i_expr, &
+    use fortsym_expr, only: expr_t, sym, num, rat, real_expr, i_expr, &
                             operator(+), operator(-), operator(*), &
                             operator(/), operator(**)
     use fortsym_subs, only: subs_many

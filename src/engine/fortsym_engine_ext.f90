@@ -28,7 +28,7 @@ module fortsym_engine_ext
     use fortsym_proc, only: proc_available, proc_run, MARK_BEGIN, MARK_END
     use fortsym_engine, only: engine_t, engine_result_t, resource_limit_t, &
         wall_seconds, &
-        VERDICT_UNKNOWN, VERDICT_TRUE, VERDICT_FALSE, &
+        VERDICT_UNKNOWN, VERDICT_TRUE, &
         CAP_ZERO_TEST, CAP_SIMPLIFY
     implicit none
     private

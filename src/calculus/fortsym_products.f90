@@ -20,7 +20,7 @@ module fortsym_products
         NK_CONST, NK_ADD, NK_MUL, NK_POW, NK_FUNC, NK_BIG_INT, NK_BIG_RAT
     use fortsym_expr, only: expr_t, sym, num, func, is_valid, &
         operator(+), operator(-), operator(*), operator(/), operator(**), &
-        operator(==), sin, cos, tan, exp, log, sqrt, abs, sinh, cosh, tanh
+        operator(==), sin, cos, exp, log, sqrt, abs, sinh, cosh
     use fortsym_diff, only: diff, reduced_exponent, tidy_numbers
     use fortsym_subs, only: subs_many
     implicit none
@@ -108,7 +108,7 @@ contains
         do i = node_count, 1, -1
             if (.not. reachable(i)) cycle
             if (is_zero_expr(bars(i))) cycle
-            call propagate_bar(a, i, bars(i), bars, v)
+            call propagate_bar(a, i, (bars(i)), bars, v)
         end do
         do j = 1, size(v)
             r(j) = tidy_numbers(bars(v(j)%id))

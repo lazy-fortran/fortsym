@@ -9,7 +9,7 @@ module fortsym_eigen
     !! by the engine's zero test, or for a closed number by its numeric value.
     !! An entry whose zero test is undecided stops the elimination with a
     !! refusal rather than guessing a rank.
-    use, intrinsic :: iso_fortran_env, only: int64, dp => real64
+    use, intrinsic :: iso_fortran_env, only: dp => real64
     use fortsym_arena, only: NK_SYM
     use fortsym_expr, only: expr_t, num, sqrt, operator(+), operator(-), &
         operator(*), operator(/), operator(**), operator(==)

@@ -16,11 +16,11 @@ module fortsym_gruntz
     !! The expansion is a truncated generalised power series in w that keeps
     !! the order bound of its truncation, so that leading terms which cancel
     !! are recognised and the expansion is repeated with more terms.
-    use, intrinsic :: iso_fortran_env, only: int64, dp => real64
-    use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_ADD, NK_MUL, NK_POW, &
+    use, intrinsic :: iso_fortran_env, only: dp => real64
+    use fortsym_arena, only: NK_INT, NK_ADD, NK_MUL, NK_POW, &
         NK_FUNC, NK_CONST
     use fortsym_string, only: chars, itoa
-    use fortsym_expr, only: expr_t, sym, num, rat, exp, log, sin, cos, oo_expr, &
+    use fortsym_expr, only: expr_t, sym, num, exp, log, sin, cos, oo_expr, &
         operator(+), operator(-), operator(*), operator(/), operator(**), &
         operator(==)
     use fortsym_subs, only: subs
@@ -974,7 +974,7 @@ contains
         if (t%n == 0) return
         tail = empty_series()
         call set_bound(tail, (order + 1)*t%x(1), (order + 1)*t%v(1))
-        call min_bound(total, tail, total)
+        call min_bound((total), tail, total)
         do k = 1, total%n
             if (total%v(k) >= total%bv - tolerance .and. total%bounded) then
                 total%n = k - 1

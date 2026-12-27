@@ -6,14 +6,11 @@ program test_fortsym_certificate
     use, intrinsic :: iso_fortran_env, only: int64
     use fortsym, only: arena_t, expr_t, sym, num, rat, func, gamma, sin, cos, &
         operator(+), operator(-), operator(*), operator(/), operator(**)
-    use fortsym_engine_native, only: native_engine_t, make_native_engine
-    use fortsym_engine, only: engine_result_t
-    use fortsym_subs, only: subs_many
     use fortsym_obligation, only: obligation_ledger_t, prove_zero, ledger_holds, &
         OBLIGATION_PROVED, OBLIGATION_PROBED, OBLIGATION_FAILED
     use fortsym_certificate, only: derivation_t, first_order_t, operator_split_t, &
         split_bounds_t, ladder_obligations, constraint_obligations, &
-        first_order_adjoint, apply_derivation, split_bounds, split_indicators
+        apply_derivation, split_bounds, split_indicators
     implicit none
 
     type(arena_t), target :: arena

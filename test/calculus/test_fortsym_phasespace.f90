@@ -24,11 +24,10 @@ program test_fortsym_phasespace
     use fortsym_diff, only: diff
     use fortsym_eval, only: binding_t, eval_expr
     use fortsym, only: simplify
-    use fortsym_engine, only: engine_result_t
     use fortsym_check, only: suite_t, suite_begin, suite_end, check_identity
     use fortsym_engine_native, only: native_engine_t, make_native_engine
     use fortsym_phasespace, only: phase_lagrangian_t, phase_lagrangian_create, &
-        symplectic_form, pfaffian, phase_space_rates, noether_rate, &
+        symplectic_form, phase_space_rates, noether_rate, &
         reparametrize_rates, el_residual
     implicit none
 

@@ -8,7 +8,7 @@ module fortsym_flux
     ! cheap to reuse from both Fortran and the Python facade.
     use fortsym_chart, only: chart_t, DIM, chart_valid, jacobian
     use fortsym_diff, only: diff
-    use fortsym_expr, only: expr_t, is_valid, operator(+), operator(-), &
+    use fortsym_expr, only: expr_t, is_valid, operator(-), &
         operator(*), operator(/)
     implicit none
     private

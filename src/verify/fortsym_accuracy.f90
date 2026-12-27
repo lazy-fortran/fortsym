@@ -8,7 +8,7 @@ module fortsym_accuracy
     ! result to the retained decimal reference.  A sample matrix and its
     ! domain/sequence labels are therefore part of the report rather than
     ! hidden state or an implicit random stream.
-    use, intrinsic :: iso_c_binding, only: c_char, c_double, c_int, &
+    use, intrinsic :: iso_c_binding, only: c_char, c_int, &
         c_null_char
     use, intrinsic :: iso_fortran_env, only: real64, int64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

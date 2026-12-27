@@ -53,7 +53,7 @@ module fortsym
     use fortsym_integrate_adapter, only: verified_antiderivative
     use fortsym_defint, only: definite_integral
     use fortsym_limits, only: limit_value_t, limit_point_t, finite_point, &
-        plus_infinity, minus_infinity, limit_of, LIMIT_FINITE, LIMIT_PLUS_INF, &
+        plus_infinity, minus_infinity, LIMIT_FINITE, LIMIT_PLUS_INF, &
         FROM_BELOW, TWO_SIDED, FROM_ABOVE
     use fortsym_sums, only: sum_closed_form, product_closed_form
     use fortsym_limit_rules, only: limit_by_rules
@@ -77,11 +77,6 @@ module fortsym
         surface_measure, field_line_derivative, div_density, curl_density, &
         jacobian, christoffel, chart_grad => grad, &
         chart_divergence => divergence, curl, chart_laplacian => laplacian
-    use fortsym_domain, only: manifold_t, patch_t, manifold_create, patch_create, &
-        manifold_valid, manifold_dimension, manifold_name, manifold_has_boundary, &
-        manifold_simply_connected, patch_valid, patch_dimension, patch_name, &
-        patch_manifold, patch_is_open, patch_has_boundary, &
-        patch_simply_connected, same_manifold, same_patch_parent, same_patch
     use fortsym_geometry_metadata, only: orientation_t, signature_t, &
         orientation_create, orientation_valid, orientation_value, &
         orientation_is_positive, orientation_is_negative, signature_create, &
@@ -100,7 +95,7 @@ module fortsym
         chart_map_source_patch, chart_map_target_patch, map_valid, map_jacobian, &
         inverse_jacobian, transform_tensor, transform_form, pullback
     use fortsym_form, only: form_t, form, form_scalar, form_one, form_two, &
-        form_three, form_zero, form_component, form_degree, form_valid, add_forms, &
+        form_three, form_component, form_degree, form_valid, add_forms, &
         subtract_forms, negate_form, wedge, &
         exterior_diff, star, hodge_star, interior, interior_product, &
         form_lie_derivative => lie_derivative, flat, sharp, scale_form, volume_form, &
@@ -163,7 +158,7 @@ module fortsym
         metric_components => metric_covariant, metric_inverse => metric_contravariant, &
         metric_det, metric_sqrtg, &
         metric_surface_measure, metric_inner, &
-        metric_signature, metric_orientation, metric_valid, metric_arena, &
+        metric_orientation, metric_valid, metric_arena, &
         metric_same_arena, metric_coordinate, metric_coordinates, &
         metric_has_coordinates, &
         metric_grad, metric_divergence, metric_laplacian, &
@@ -174,7 +169,7 @@ module fortsym
         spacetime_metric_create, spacetime_metric_covariant, &
         spacetime_metric_contravariant, spacetime_metric_det, &
         spacetime_metric_sqrtg, spacetime_metric_signature, &
-        spacetime_metric_orientation, spacetime_metric_dimension, &
+        spacetime_metric_orientation, &
         spacetime_metric_signature_type, spacetime_metric_orientation_type, &
         spacetime_metric_create_metadata, &
         spacetime_metric_valid, &

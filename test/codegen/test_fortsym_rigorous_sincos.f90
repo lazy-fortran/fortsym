@@ -3,7 +3,7 @@
 ! any production transcendental approximation or argument reduction.
 program test_fortsym_rigorous_sincos
     use fortsym, only: arena_t, expr_t, sym, sin, cos, &
-        operator(*), operator(-)
+        operator(*)
     use fortsym_diff, only: diff
     use fortsym_string, only: str_t, str, chars
     use fortsym_engine, only: engine_result_t

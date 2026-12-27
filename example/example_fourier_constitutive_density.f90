@@ -1,8 +1,6 @@
 program example_fourier_constitutive_density
     ! Physical Cartesian reluctivity -> Albert--Bíro--Lainer coordinate density.
     use fortsym
-    use fortsym_string, only: chars
-    use fortsym_print, only: print_expr
     implicit none
 
     type(arena_t), pointer :: arena

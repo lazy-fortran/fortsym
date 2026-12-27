@@ -13,7 +13,7 @@ module fortsym_ode
     use fortsym_string, only: chars
     use fortsym_arena, only: arena_t, NK_ADD, NK_MUL, NK_FUNC, NK_SYM
     use fortsym_expr, only: expr_t, num, func, is_valid, &
-        operator(+), operator(-), operator(*), operator(/), operator(**), &
+        operator(+), operator(-), operator(*), operator(/), &
         exp
     use fortsym_subs, only: subs, subs_many
     use fortsym_diff, only: diff

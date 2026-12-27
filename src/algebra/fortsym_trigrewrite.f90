@@ -38,7 +38,7 @@ module fortsym_trigrewrite
     ! that reason.
     use, intrinsic :: iso_fortran_env, only: int64, real64
     use fortsym_string, only: chars
-    use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_REAL, NK_SYM, &
+    use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_REAL, &
         NK_CONST, NK_ADD, NK_MUL, NK_POW, NK_FUNC
     use fortsym_expr, only: expr_t, num, rat, func, func_in, &
                             i_expr, is_valid, &

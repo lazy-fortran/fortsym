@@ -29,10 +29,9 @@ module fortsym_certificate
     ! `obligation_ledger_t`; a consumer refuses to emit kernels unless the
     ! ledger holds.
     use, intrinsic :: iso_fortran_env, only: int64
-    use fortsym_arena, only: arena_t
     use fortsym_expr, only: expr_t, sym, num, operator(+), operator(-), &
         operator(*), operator(/), operator(**)
-    use fortsym_string, only: str_t, str, chars
+    use fortsym_string, only: str
     use fortsym_engine, only: engine_result_t, VERDICT_TRUE
     use fortsym_engine_native, only: native_engine_t, make_native_engine
     use fortsym_subs, only: subs_many
