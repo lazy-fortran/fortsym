@@ -18,6 +18,8 @@ target_link_libraries(gen_rbf_derivatives PRIVATE fortsym)
 
 add_executable(gen_matern12_hvp gen_matern12_hvp.f90)
 target_link_libraries(gen_matern12_hvp PRIVATE fortsym)
+add_executable(gen_elementary_series gen_elementary_series.f90)
+target_link_libraries(gen_elementary_series PRIVATE fortsym)
 
 add_executable(gen_matern32_hvp gen_matern32_hvp.f90)
 target_link_libraries(gen_matern32_hvp PRIVATE fortsym)

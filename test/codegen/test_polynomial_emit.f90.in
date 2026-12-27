@@ -1,0 +1,84 @@
+! The polynomials that gen_elementary_series writes, compiled, against their
+! series with binary128 factorials: the difference stays below the bound that
+! emit_polynomial returns, and is not zero everywhere.
+program test_polynomial_emit
+    use, intrinsic :: iso_fortran_env, only: real64, real128
+    use elementary_series_fixture, only: exp_tail, exp_tail_short, log_tail, &
+        log_tail_short, sin_tail, cos_tail
+    use fortsym
+    use fortsym_rigorous_emit, only: emit_polynomial
+    use fortsym_string, only: str_t
+    implicit none
+    integer, parameter :: qp = real128
+    type(expr_t) :: x, y
+    character(:), allocatable :: message
+    type(str_t) :: source
+    real(real64) :: error
+    logical :: ok
+    integer :: k
+
+    call symbols("x y", x, y)
+    call check("exp", [(1/gamma(real(k + 3, qp)), k=0, 3)], 0.693_real64/8192, 1)
+    call check("exp short", [(1/gamma(real(k + 3, qp)), k=0, 4)], 0.693_real64/128, 2)
+    call check("log", [((-1)**k/real(k + 3, qp), k=0, 8)], 0.0078125_real64, 3)
+    call check("log short", [((-1)**k/real(k + 3, qp), k=0, 5)], 0.0078125_real64, 4)
+    call check("sin", [((-1)**(k + 1)/gamma(real(2*k + 4, qp)), k=0, 3)], 3.76e-5_real64, 5)
+    call check("cos", [((-1)**k/gamma(real(2*k + 5, qp)), k=0, 2)], 3.76e-5_real64, 6)
+
+    ! 1 - x**3/3 for |x| <= 2: one constant of 1/3, terms rounded 2 and 8 times
+    source = emit_polynomial(1 - x**3/3, "p", "x", 2.0_real64, error, ok, message)
+    if (.not. ok) error stop message
+    if (error < 70/3.0_real64*2.0_real64**(-53)) error stop "bound too small"
+    if (error > 71/3.0_real64*2.0_real64**(-53)) error stop "bound too large"
+    source = emit_polynomial(1 + x*y, "p", "x", 1.0_real64, error, ok, message)
+    if (ok) error stop "accepted a second symbol"
+    source = emit_polynomial(sin(x), "p", "x", 1.0_real64, error, ok, message)
+    if (ok) error stop "accepted a function"
+    print *, "polynomials within their bounds"
+
+contains
+
+    subroutine check(name, c, limit, which)
+        character(*), intent(in) :: name
+        real(qp), intent(in) :: c(0:)
+        real(real64), intent(in) :: limit
+        integer, intent(in) :: which
+        type(expr_t) :: p
+        real(real64) :: t, value, bound
+        real(qp) :: exact, largest
+        integer :: i, j
+
+        p = num(0)
+        do j = 0, ubound(c, 1)
+            p = p + x**j*nint(sign(1.0_qp, c(j)))/nint(1/abs(c(j)))
+        end do
+        source = emit_polynomial(p, "p", "x", limit, bound, ok, message)
+        if (.not. ok) error stop message
+        largest = 0
+        do i = -20000, 20000
+            t = limit*i/20000
+            select case (which)
+            case (1)
+                value = exp_tail(t)
+            case (2)
+                value = exp_tail_short(t)
+            case (3)
+                value = log_tail(t)
+            case (4)
+                value = log_tail_short(t)
+            case (5)
+                value = sin_tail(t)
+            case (6)
+                value = cos_tail(t)
+            end select
+            exact = 0
+            do j = ubound(c, 1), 0, -1
+                exact = exact*t + c(j)
+            end do
+            largest = max(largest, abs(value - exact))
+        end do
+        print '(a10,2es12.3)', name, real(largest, real64), bound
+        if (largest > bound) error stop "larger error than the bound"
+        if (largest < bound/20) error stop "error far below the bound"
+    end subroutine check
+end program test_polynomial_emit

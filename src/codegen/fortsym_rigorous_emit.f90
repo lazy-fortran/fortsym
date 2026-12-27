@@ -36,7 +36,7 @@ module fortsym_rigorous_emit
     public :: rigorous_runtime_t, rigorous_kernel_spec_t
     public :: RUNTIME_BALL, RUNTIME_INTERVAL
     public :: ball_runtime, interval_runtime
-    public :: emit_rigorous_kernel, emit_float_kernel
+    public :: emit_rigorous_kernel, emit_float_kernel, emit_polynomial
 
     integer, parameter :: dp = real64
 
@@ -195,6 +195,105 @@ contains
         if (.not. ok) return
         source = render(ir, spec, .true.)
     end function emit_rigorous_kernel
+
+    !> A polynomial in one symbol with rational coefficients as elemental
+    !> function name(argument), a single Horner expression with rounded constants.
+    !> For |argument| <= limit, error bounds |computed - exact|: with u = 2**-53
+    !> the constant of x**k is rounded once and its term at most 2k + 1 times,
+    !> so its relative error is below g(2k + 2), g(n) = n u/(1 - n u). This also
+    !> holds when a compiler joins a multiplication and an addition. Underflow
+    !> is not included.
+    function emit_polynomial(p, name, argument, limit, error, ok, message) &
+        result(source)
+        type(expr_t), intent(in) :: p
+        character(*), intent(in) :: name, argument
+        real(dp), intent(in) :: limit
+        real(dp), intent(out) :: error
+        logical, intent(out) :: ok
+        character(:), allocatable, intent(out) :: message
+        type(str_t) :: source
+        character(*), parameter :: nl = new_line('a')
+        real(dp), parameter :: u = 2.0_dp**(-53)
+        type(lowering_t) :: low
+        real(dp) :: c(0:64), term
+        character(:), allocatable :: body, inner
+        character(len=24) :: number
+        integer(int64) :: n, d
+        integer :: k, terms, base, symbol, power, degree
+
+        source = str("")
+        error = 0.0_dp
+        ok = .false.
+        message = "not a polynomial in "//argument//" with rational coefficients"
+        if (.not. valid_fortran_name(name) .or. .not. valid_fortran_name(argument) &
+            .or. argument == "value") then
+            message = "invalid name"
+            return
+        end if
+        low%arena => p%a
+        c = 0.0_dp
+        base = 0
+        terms = 1
+        if (low%arena%kind_of(p%id) == NK_ADD) terms = low%arena%nargs_of(p%id)
+        do k = 1, terms
+            symbol = p%id
+            if (low%arena%kind_of(p%id) == NK_ADD) symbol = low%arena%arg_of(p%id, k)
+            if (.not. monomial(low, symbol, base, power, n, d)) return
+            if (power > 0) then
+                if (low%arena%kind_of(base) /= NK_SYM) return
+                if (chars(low%arena%name_of(base)) /= argument) return
+            end if
+            if (c(power) /= 0.0_dp) return
+            if (abs(n) > EXACT_LIMIT .or. d > EXACT_LIMIT) then
+                message = "a coefficient has more than 53 bits"
+                return
+            end if
+            c(power) = real(n, dp)/real(d, dp)      ! rounded once
+        end do
+        degree = 0
+        do k = 0, 64
+            if (c(k) == 0.0_dp) cycle
+            degree = k
+            term = (2*k + 2)*u/(1 - (2*k + 2)*u)
+            error = error + abs(c(k))*term*limit**k
+        end do
+        error = error*(1 + 1.0e-12_dp)              ! the rounding of this sum
+        inner = literal(c(degree))
+        do k = degree - 1, 0, -1
+            if (k < degree - 1) inner = "("//inner//")"
+            if (c(k + 1) < 0.0_dp .and. k == degree - 1) inner = "("//inner//")"
+            inner = argument//"*"//inner
+            if (c(k) /= 0.0_dp) inner = literal(c(k))//" + "//inner
+        end do
+        write (number, '(es9.3)') limit
+        body = "    elemental function "//name//"("//argument//") result(value)"//nl// &
+            "        !! For |"//argument//"| <= "//trim(adjustl(number))
+        write (number, '(es9.3)') error*1.001_dp
+        body = body//" with a rounding error below "//trim(adjustl(number))//nl// &
+            "        real(real64), intent(in) :: "//argument//nl// &
+            "        real(real64) :: value"//nl//wrap_sum("        value = "//inner)// &
+            "    end function "//name//nl
+        source = str(body)
+        ok = .true.
+        message = ""
+    end function emit_polynomial
+
+    !> A statement in lines of at most 100 characters, cut in front of " + "
+    function wrap_sum(statement) result(text)
+        character(*), intent(in) :: statement
+        character(:), allocatable :: text, rest
+        integer :: cut
+
+        text = ""
+        rest = statement
+        do while (len(rest) > 98)
+            cut = index(rest(:98), " + ", back=.true.)
+            if (cut == 0) exit
+            text = text//rest(:cut)//"&"//new_line('a')
+            rest = "            "//rest(cut + 1:)
+        end do
+        text = text//rest//new_line('a')
+    end function wrap_sum
 
     !> Floating-point leaf of the same operation list, for trial solvers.
     function emit_float_kernel(roots, spec, ok, message) result(source)

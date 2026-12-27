@@ -173,12 +173,12 @@ decision = "Keep the kernel specification, emitter, and subroutine mode together
 [[family]]
 id = "rigorous-code-generation"
 audit_concepts = ["code-generation"]
-canonical_native = ["rigorous_runtime_t", "rigorous_kernel_spec_t", "ball_runtime", "interval_runtime", "emit_rigorous_kernel", "emit_float_kernel", "RUNTIME_BALL", "RUNTIME_INTERVAL"]
-current_native = ["rigorous_runtime_t", "rigorous_kernel_spec_t", "ball_runtime", "interval_runtime", "emit_rigorous_kernel", "emit_float_kernel", "RUNTIME_BALL", "RUNTIME_INTERVAL"]
+canonical_native = ["rigorous_runtime_t", "rigorous_kernel_spec_t", "ball_runtime", "interval_runtime", "emit_rigorous_kernel", "emit_float_kernel", "emit_polynomial", "RUNTIME_BALL", "RUNTIME_INTERVAL"]
+current_native = ["rigorous_runtime_t", "rigorous_kernel_spec_t", "ball_runtime", "interval_runtime", "emit_rigorous_kernel", "emit_float_kernel", "emit_polynomial", "RUNTIME_BALL", "RUNTIME_INTERVAL"]
 transition_aliases = []
 python_facade = []
 sympy_adapter = []
-decision = "fortsym_rigorous_emit owns enclosure emission. The float and rigorous emitters share one name family because they render one lowered operation list; runtime descriptors are values, so a consumer runtime plugs in without a new emitter."
+decision = "fortsym_rigorous_emit owns enclosure emission. The float and rigorous emitters share one name family because they render one lowered operation list; runtime descriptors are values, so a consumer runtime plugs in without a new emitter. emit_polynomial writes one Horner expression and returns the bound of its rounding error."
 
 [[family]]
 id = "certified-outputs"
