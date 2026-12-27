@@ -5,7 +5,7 @@ program test_fortsym_metric
     use fortsym_arena, only: arena_t
     use fortsym, only: grad, divergence, laplacian
     use fortsym_expr, only: expr_t, num, sym, operator(+), operator(-), &
-        operator(*), operator(/), operator(**)
+        operator(*)
     use fortsym_check, only: suite_t, suite_begin, suite_end, check_identity
     use fortsym_engine_symengine, only: symengine_engine_t, &
         make_symengine_engine

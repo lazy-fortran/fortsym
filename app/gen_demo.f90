@@ -13,7 +13,7 @@ program gen_demo
     use, intrinsic :: iso_fortran_env, only: real64, output_unit
     use fortsym_string, only: str, chars
     use fortsym_arena, only: arena_t
-    use fortsym_expr, only: expr_t, sym, operator(+), operator(-), &
+    use fortsym_expr, only: expr_t, sym, operator(+), &
         operator(*), operator(/), operator(**), sin, cos, exp
     use fortsym_diff, only: diff
     use fortsym_kernel, only: kernel_spec_t, emit_kernel, cse_analyse, &

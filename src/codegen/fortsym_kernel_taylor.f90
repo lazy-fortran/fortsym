@@ -32,7 +32,7 @@ module fortsym_kernel_taylor
     use fortsym_kernel_ir, only: kernel_ir_t, lower_kernel_ir, &
         IR_LITERAL, IR_SYMBOL, IR_CONSTANT, IR_ADD, IR_MUL, IR_POW, IR_FUNCTION
     use fortsym_kernel_emit, only: fortran_constant_text
-    use fortgen_string, only: fg_str_t => str_t, fg_str => str, fg_chars => chars, &
+    use fortgen_string, only: fg_str_t => str_t, fg_str => str, &
         shortest_decimal
     use fortgen_layout, only: wrap_fortran_source
     use fortgen_mnemonic, only: name_pool_t, mnemonic_reserved_words, mnemonic_token, &

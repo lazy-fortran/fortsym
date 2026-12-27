@@ -26,9 +26,9 @@
 module fortsym_optimize
     use, intrinsic :: iso_fortran_env, only: int64, real64
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use fortsym_string, only: str, chars
+    use fortsym_string, only: chars
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_REAL, NK_ADD, NK_MUL, NK_POW, &
-        NK_FUNC, NK_SYM
+        NK_FUNC
     use fortsym_expr, only: expr_t
     implicit none
     private

@@ -69,7 +69,7 @@ module fortsym_integrate
     use, intrinsic :: iso_fortran_env, only: real64, int64
     use fortsym_string, only: str_t, chars
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_REAL, NK_SYM, &
-        NK_CONST, NK_ADD, NK_MUL, NK_POW, NK_FUNC
+        NK_ADD, NK_MUL, NK_POW, NK_FUNC
     use fortsym_expr, only: expr_t, num, rat, sym, is_valid, &
         operator(+), operator(-), operator(*), operator(/), operator(**), &
         operator(==), operator(/=), &

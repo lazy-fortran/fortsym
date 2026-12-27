@@ -13,9 +13,9 @@ program test_fortsym_native
     use fortsym_assume, only: assumption_context_t, assume, zero, negative, &
         nonpositive, positive, nonnegative, nonzero, real_valued, &
         record_relation, &
-        clone_assumption_context, FACT_ZERO, FACT_NEGATIVE, FACT_NONPOSITIVE, &
+        clone_assumption_context, FACT_ZERO, FACT_NEGATIVE, &
         FACT_POSITIVE, FACT_REAL, FACT_NONZERO, FACT_INTEGER, FACT_RATIONAL, &
-        FACT_ALGEBRAIC, algebraic_valued
+        algebraic_valued
     use fortsym_eval, only: binding_t, eval_expr
     use fortsym_print, only: print_expr
     use fortsym_engine, only: engine_result_t, resource_limit_t, &

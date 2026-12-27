@@ -4,8 +4,6 @@ program example_killing_vectors
     ! Translation in z is an isometry of the displayed metrics, while the
     ! x-translation of g_yy = 1 + x**2 has K_yy = 2*x.
     use fortsym
-    use fortsym_print, only: print_expr
-    use fortsym_string, only: chars
     implicit none
 
     type(arena_t), pointer :: arena

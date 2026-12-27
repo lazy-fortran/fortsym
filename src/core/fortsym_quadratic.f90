@@ -19,7 +19,7 @@ module fortsym_quadratic
     !> reason about, which is the whole reason for carrying the field rather
     !> than a float.
     use, intrinsic :: iso_fortran_env, only: qp => real128
-    use fortsym_string, only: str_t, str, chars
+    use fortsym_string, only: str_t, chars
     use fortsym_exact, only: exact_add, exact_sub, exact_mul, exact_div, &
         exact_normalize
     implicit none

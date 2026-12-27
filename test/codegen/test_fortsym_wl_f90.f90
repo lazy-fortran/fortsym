@@ -2,7 +2,6 @@ program test_fortsym_wl_f90
     ! Behavioral test for the bounded standalone Wolfram assignment stream.
     ! The expected value is derived independently in the generated caller;
     ! this test does not compare the generated source with a golden string.
-    use, intrinsic :: iso_fortran_env, only: real64
     use fortsym_string, only: str_t, chars
     use fortsym_wl_f90, only: translate_wl_assignments
     implicit none

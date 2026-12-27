@@ -6,8 +6,8 @@ program test_fortsym_quadratic_multipoly
     ! building the same polynomial two different ways and requiring structural
     ! equality; elimination is checked against resultants whose value is known
     ! in closed form.
-    use fortsym_quadratic, only: quadratic_t, quad, quad_rational, quad_root, &
-        quad_is_zero, quad_equal, quad_mul, quad_sub, quad_add
+    use fortsym_quadratic, only: quadratic_t, quad_rational, quad_root, &
+        quad_equal
     use fortsym_quadratic_poly, only: qpoly_t, qpoly_degree, qpoly_eval
     use fortsym_quadratic_multipoly
     implicit none

@@ -2,7 +2,6 @@ program test_fortsym_wl_f90_null
     ! Behavioral test for standalone Wolfram Null statements.
     ! The expected values are computed independently in the generated caller;
     ! this test does not compare generated source text with a golden file.
-    use, intrinsic :: iso_fortran_env, only: real64
     use fortsym_string, only: str_t, chars
     use fortsym_wl_f90, only: translate_wl_assignments
     implicit none

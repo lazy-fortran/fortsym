@@ -14,7 +14,7 @@ program test_fortsym_yacas
     use fortsym_string, only: chars
     use fortsym_arena, only: arena_t
     use fortsym_expr, only: expr_t, sym, operator(-), operator(*), operator(+), &
-        operator(/), operator(**), sin, cos
+        operator(**), sin
     use fortsym_diff, only: diff
     use fortsym_parse, only: parse_expr
     use fortsym_print, only: print_expr

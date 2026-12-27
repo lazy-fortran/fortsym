@@ -26,7 +26,7 @@ program test_fortsym_trigrewrite
     use fortsym_string, only: chars
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_REAL, NK_SYM, &
         NK_CONST, NK_ADD, NK_MUL, NK_POW, NK_FUNC
-    use fortsym_expr, only: expr_t, sym, num, rat, func, i_expr, pi_expr, &
+    use fortsym_expr, only: expr_t, sym, num, rat, i_expr, pi_expr, &
                             sin, cos, tan, exp, sqrt, sinh, cosh, tanh, &
                             besselj, &
                             operator(+), operator(-), operator(*), &

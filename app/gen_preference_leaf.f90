@@ -31,7 +31,7 @@ program gen_preference_leaf
     use fortsym_engine, only: engine_result_t
     use fortsym_engine_native, only: make_native_engine, native_engine_t
     use fortsym_expr, only: expr_t, sym, num, erfc_expr => erfc, &
-        log_expr => log, operator(+), operator(-), &
+        log_expr => log, operator(-), &
         operator(*), operator(/)
     use fortsym_kernel_emit, only: kernel_emit_spec_t, emit_fortran_kernel_ir
     use fortsym_kernel_ir, only: kernel_ir_t, lower_kernel_ir

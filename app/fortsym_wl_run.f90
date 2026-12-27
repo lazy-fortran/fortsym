@@ -19,7 +19,7 @@ program fortsym_wl_run
     ! Refusal exits non-zero *only* when nothing at all could be produced. A
     ! script with nineteen good results and one refusal reports the nineteen:
     ! collapsing that into a single failure would hide the coverage that exists.
-    use, intrinsic :: iso_fortran_env, only: error_unit, output_unit, int64
+    use, intrinsic :: iso_fortran_env, only: error_unit, output_unit
     use fortsym_string, only: chars
     use fortsym_arena, only: arena_t, NK_FUNC
     use fortsym_expr, only: expr_t

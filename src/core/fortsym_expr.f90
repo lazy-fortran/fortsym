@@ -23,7 +23,7 @@ module fortsym_expr
     use, intrinsic :: iso_fortran_env, only: int32, int64, real64
     use fortsym_string, only: str_t, str, chars
     use fortsym_arena, only: arena_t, &
-                             NK_CONST, NK_ADD, NK_MUL, NK_POW, NK_FUNC, &
+                             NK_ADD, NK_MUL, &
                              NK_INT, NK_RAT, NK_BIG_INT, NK_BIG_RAT
     use fortsym_exact, only: exact_add, exact_mul, exact_pow
     use fortsym_context, only: current_arena

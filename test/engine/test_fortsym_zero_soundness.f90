@@ -28,7 +28,6 @@ program test_fortsym_zero_soundness
     use fortsym_engine_symengine, only: symengine_engine_t, make_symengine_engine
     use fortsym_expr, only: expr_t, sym, num, rat, exp, log, operator(+), operator(-), &
         operator(*), operator(/), operator(**)
-    use fortsym_string, only: chars
     use fortsym_subs, only: subs_many
     implicit none
 

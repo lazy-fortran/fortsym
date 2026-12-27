@@ -11,7 +11,6 @@ module fortsym_rsolve
     ! sections 2.3 and 2.4). Its coefficients and the constants fixed by
     ! initial values solve exact linear systems. The solution is substituted
     ! back into the recurrence before it is returned.
-    use, intrinsic :: iso_fortran_env, only: int64
     use fortsym_arena, only: NK_INT, NK_ADD, NK_FUNC
     use fortsym_string, only: chars
     use fortsym_expr, only: expr_t, num, sym, operator(+), operator(-), operator(*), &

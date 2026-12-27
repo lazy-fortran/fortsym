@@ -5,8 +5,6 @@ program example_fourier_weak_form
     use fortsym
     use fortsym_expr, only: expr_t, operator(+), operator(*)
     use fortsym_diff, only: diff_native => diff
-    use fortsym_string, only: chars
-    use fortsym_print, only: print_expr
     implicit none
 
     type(arena_t), pointer :: arena

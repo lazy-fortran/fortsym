@@ -19,7 +19,7 @@ module fortsym_chart
     use fortsym_arena, only: arena_t
     use fortsym_domain, only: patch_t, patch_valid, patch_dimension
     use fortsym_expr, only: expr_t, num, is_valid, same_arena, &
-        operator(+), operator(-), operator(*), operator(/), operator(**), sqrt
+        operator(+), operator(-), operator(*), operator(/), sqrt
     use fortsym_diff, only: diff
     implicit none
     private

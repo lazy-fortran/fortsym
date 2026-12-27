@@ -24,7 +24,7 @@ program test_fortsym_identities
     use fortsym_eval, only: binding_t, eval_expr
     use fortsym_parse, only: parse_expr
     use fortsym_engine, only: engine_result_t, VERDICT_UNKNOWN, VERDICT_TRUE, &
-        VERDICT_FALSE, verdict_name
+        verdict_name
     use fortsym_engine_symengine, only: symengine_engine_t, make_symengine_engine
     implicit none
 

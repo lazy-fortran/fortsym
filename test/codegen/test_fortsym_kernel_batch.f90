@@ -8,11 +8,10 @@ program test_fortsym_kernel_batch
     ! equal the scalar leaf bitwise. In transcendental kernels gfortran on
     ! glibc may call the vector math library in the vectorised loop, which
     ! agrees with libm to a few ulp.
-    use, intrinsic :: iso_fortran_env, only: real64
     use fortsym, only: arena_t, expr_t, sym, num, sin, exp, diff, &
         operator(+), operator(-), operator(*), operator(/), operator(**)
     use fortsym_proc, only: proc_available
-    use fortsym_string, only: str_t, str, chars
+    use fortsym_string, only: str, chars
     use fortsym_kernel_ir, only: kernel_ir_t, lower_kernel_ir
     use fortsym_kernel_emit, only: kernel_emit_spec_t, emit_fortran_kernel_ir, &
         emit_fortran_batch_ir, TARGET_FORTRAN_OPENMP_SIMD, TARGET_FORTRAN_CPU, &

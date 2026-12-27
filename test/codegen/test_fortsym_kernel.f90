@@ -8,7 +8,7 @@ program test_fortsym_kernel
     ! about correctness; this catches a lost sign, a wrong precedence or a
     ! mis-ordered CSE temporary. Golden strings are used only where formatting
     ! itself is the requirement.
-    use, intrinsic :: iso_fortran_env, only: int64, real32, real64
+    use, intrinsic :: iso_fortran_env, only: int64, real64
     use fortsym_string, only: str, str_t, chars
     use fortsym_algebraic, only: algebraic_from_re_im, algebraic_sqrt
     use fortsym_arena, only: arena_t, NK_FUNC

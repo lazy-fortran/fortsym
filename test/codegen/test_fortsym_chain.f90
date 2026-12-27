@@ -6,9 +6,9 @@ program test_fortsym_chain
     use, intrinsic :: iso_fortran_env, only: real64
     use fortsym_string, only: str, str_t, chars
     use fortsym_arena, only: arena_t, NK_INT, NK_POW, NK_ADD, NK_SYM
-    use fortsym_expr, only: expr_t, sym, num, func, operator(+), operator(-), &
+    use fortsym_expr, only: expr_t, sym, func, operator(+), operator(-), &
         operator(*), operator(/), operator(**), sin, cos, is_valid
-    use fortsym_diff, only: diff, partial_derivative
+    use fortsym_diff, only: diff
     use fortsym_eval, only: binding_t, eval_expr
     use fortsym_chain, only: chain_t, fold_numbers
     use fortsym_kernel, only: kernel_spec_t, emit_kernel, &

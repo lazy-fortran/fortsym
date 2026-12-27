@@ -20,7 +20,7 @@ module fortsym_infinite_sums
     use, intrinsic :: iso_fortran_env, only: int64
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_ADD, NK_MUL, NK_POW, NK_FUNC
     use fortsym_string, only: chars
-    use fortsym_expr, only: expr_t, num, rat, pi_expr, oo_expr, exp, gamma, polylog, func, &
+    use fortsym_expr, only: expr_t, num, pi_expr, oo_expr, exp, gamma, polylog, func, &
         operator(+), operator(-), operator(*), operator(/), operator(**), &
         operator(==)
     use fortsym_subs, only: subs

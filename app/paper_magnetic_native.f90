@@ -6,7 +6,6 @@ program paper_magnetic_native
     ! variance and Fourier-mode views. The Wolfram and Python frontends can
     ! therefore compare against the same native expression tree.
     use fortsym
-    use fortsym_print, only: print_expr
     use fortsym_string, only: chars
     implicit none
 

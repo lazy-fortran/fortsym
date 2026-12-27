@@ -14,15 +14,15 @@ program test_fortsym_limits
     ! module: the symbolic answer is converted to a double and confronted with
     ! samples of the original expression.
     use, intrinsic :: iso_fortran_env, only: real64, int64
-    use fortsym_string, only: str_t, str
+    use fortsym_string, only: str
     use fortsym_arena, only: arena_t
-    use fortsym_expr, only: expr_t, sym, num, rat, func, &
+    use fortsym_expr, only: expr_t, sym, num, rat, &
                             sin, cos, exp, log, sqrt, &
                             operator(+), operator(-), operator(*), &
                             operator(/), operator(**)
     use fortsym_eval, only: binding_t, eval_expr
     use fortsym_numeric, only: numeric_value
-    use fortsym_limits, only: limit_of, limit_value_t, limit_point_t, &
+    use fortsym_limits, only: limit_of, limit_value_t, &
                               finite_point, plus_infinity, minus_infinity, &
                               LIMIT_FINITE, LIMIT_PLUS_INF, LIMIT_MINUS_INF, &
                               FROM_BELOW, TWO_SIDED, FROM_ABOVE

@@ -20,7 +20,7 @@ module fortsym_diff
     use fortsym_expr, only: expr_t, sym, num, exact, func, partial, is_valid, &
         besselj, besseli, besselk, legendrep, legendreq, elliptic_k, elliptic_e, polylog, &
         operator(+), operator(-), operator(*), operator(/), operator(**), &
-        operator(==), sin, cos, tan, exp, log, sqrt, abs, sinh, cosh, tanh
+        operator(==), sin, cos, exp, log, sqrt, abs, sinh, cosh
     use fortsym_elliptic_log, only: elliptic_k_log_a, elliptic_k_log_b
     implicit none
     private

@@ -7,11 +7,9 @@ module fortsym_public_capi
     use fortsym_assumption_export, only: exportable_assumptions
     use fortsym_derivation, only: derivation_t
     use fortsym_string, only: str_t, str
-    use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_REAL, &
-        NK_CONST, NK_ADD, NK_MUL, NK_POW, NK_FUNC, NK_BIG_INT, NK_BIG_RAT, &
-        NK_BIG_REAL
+    use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_REAL
     use fortsym_expr, only: expr_t, sym, num, rat, exact, real_expr, const, &
-        func, func_in, is_valid, same_arena, operator(+), operator(-), &
+        func, func_in, is_valid, operator(+), operator(-), &
         operator(*), operator(/), operator(**)
     use fortsym_print, only: print_expr
     use fortsym_subs, only: subs, subs_many
@@ -45,9 +43,7 @@ module fortsym_public_capi
         fourier_longitudinal_boundary_flux, fourier_transverse_boundary_flux, &
         fourier_transverse_boundary_contraction, &
         fourier_constitutive_t, fourier_weak_form_t, &
-        fourier_source_t, fourier_load_t, &
-        FOURIER_LONGITUDINAL, FOURIER_TRANSVERSE, SPACE_NODAL, SPACE_EDGE, &
-        TRACE_NORMAL, TRACE_TANGENTIAL
+        fourier_source_t, fourier_load_t
     use fortsym_metric, only: metric_t, metric_create, metric_valid, &
         metric_covariant, metric_contravariant, metric_sqrtg, metric_signature, &
         metric_surface_measure, metric_orientation, metric_inner, &
@@ -97,7 +93,7 @@ module fortsym_public_capi
         spacetime_tensor_lie_native => spacetime_tensor_lie_derivative
     use fortsym_maxwell, only: maxwell_field_strength, maxwell_gauge_transform, &
         maxwell_residual
-    use fortsym_tensor, only: tensor_t, MAX_RANK, tensor_from_components, &
+    use fortsym_tensor, only: tensor_t, MAX_RANK, &
         tensor_from_storage, tensor_component, tensor_valid, metric_covariant_tensor, &
         metric_contravariant_tensor, density_tensor => density, &
         density_factor_tensor => density_factor, &

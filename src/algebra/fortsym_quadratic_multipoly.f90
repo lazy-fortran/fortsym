@@ -19,7 +19,7 @@ module fortsym_quadratic_multipoly
     !> The Sylvester determinant is taken by cofactor expansion over polynomial
     !> entries. Exact, and the matrices that arise here are small.
     use fortsym_quadratic, only: quadratic_t, quad_rational, quad_add, &
-        quad_sub, quad_mul, quad_div, quad_neg, quad_is_zero, quad_equal
+        quad_mul, quad_neg, quad_is_zero
     use fortsym_quadratic_poly, only: qpoly_t, qpoly_from
     implicit none
     private

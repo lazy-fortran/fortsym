@@ -33,7 +33,7 @@ module fortsym_chain
     use fortsym_subs, only: subs
     use fortsym_engine, only: engine_result_t
     use fortsym_engine_native, only: native_engine_t, make_native_engine
-    use fortsym_string, only: str_t, str, chars
+    use fortsym_string, only: chars
     implicit none
     private
 
@@ -227,13 +227,13 @@ contains
         if (quotient) then
             dden = chain_d(self, denominator, i)
             if (is_zero(dden)) then
-                definition = chain_d(self, self%defs(k), i)
+                definition = chain_d(self, (self%defs(k)), i)
             else
                 definition = (chain_d(self, numerator, i) - self%names(k)*dden)* &
                     denominator**(-1)
             end if
         else
-            definition = chain_d(self, self%defs(k), i)
+            definition = chain_d(self, (self%defs(k)), i)
         end if
 
         definition = fold_numbers(definition)
