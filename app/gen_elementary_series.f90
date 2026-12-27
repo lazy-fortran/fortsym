@@ -3,7 +3,7 @@ program gen_elementary_series
     ! polynomials with a bound of the rounding error. fortrt uses the output as
     ! src/fortrt_series.f90. limit is the interval that is left after the tables
     ! of fortrt have done their part, and the degree is chosen so that the first
-    ! omitted term is below 2**-70 of the function.
+    ! omitted term is below 2**-70 of the function, or below 2**-52 for the short ones.
     use, intrinsic :: iso_fortran_env, only: output_unit, real64
     use fortsym
     use fortsym_rigorous_emit, only: emit_polynomial
@@ -31,14 +31,14 @@ program gen_elementary_series
     write (unit, '(a)') ''
     write (unit, '(a)') 'contains'
     ! exp(r) = 1 + r + r**2 exp_tail(r)
-    call add("exp_tail", r, "r", (exp(r) - 1 - r)/r**2, 3, 0.693148_real64/8192)
-    call add("exp_tail_short", r, "r", (exp(r) - 1 - r)/r**2, 4, 0.693148_real64/128)
+    call add("exp_tail", r, "r", (exp(r) - 1 - r)/r**2, 2, 0.693148_real64/8192)
+    call add("exp_tail_short", r, "r", (exp(r) - 1 - r)/r**2, 1, 0.693148_real64/8192)
     ! log(1 + z) = z - z**2/2 + z**3 log_tail(z)
-    call add("log_tail", z, "z", (log(1 + z) - z + z**2/2)/z**3, 8, 0.0078125_real64)
-    call add("log_tail_short", z, "z", (log(1 + z) - z + z**2/2)/z**3, 5, 0.0078125_real64)
+    call add("log_tail", z, "z", (log(1 + z) - z + z**2/2)/z**3, 7, 0.0078125_real64)
+    call add("log_tail_short", z, "z", (log(1 + z) - z + z**2/2)/z**3, 4, 0.0078125_real64)
     ! sin(r) = r + r w sin_tail(w), cos(r) = 1 - w/2 + w**2 cos_tail(w), w = r**2
-    call add("sin_tail", w, "w", (sin(sqrt(w))/sqrt(w) - 1)/w, 3, 3.7655e-5_real64)
-    call add("cos_tail", w, "w", (cos(sqrt(w)) - 1 + w/2)/w**2, 2, 3.7655e-5_real64)
+    call add("sin_tail", w, "w", (sin(sqrt(w))/sqrt(w) - 1)/w, 2, 3.7655e-5_real64)
+    call add("cos_tail", w, "w", (cos(sqrt(w)) - 1 + w/2)/w**2, 1, 3.7655e-5_real64)
     write (unit, '(a)') ''
     write (unit, '(a)') 'end module '//trim(module_name)
 
