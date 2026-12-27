@@ -35,6 +35,18 @@ add_executable(test_gp_generators
     ${CMAKE_CURRENT_BINARY_DIR}/test_gp_generators.f90 ${_gp_fixtures})
 add_test(NAME test_gp_generators COMMAND test_gp_generators)
 
+set(_series_fixture ${CMAKE_CURRENT_BINARY_DIR}/elementary_series_fixture.f90)
+add_custom_command(OUTPUT ${_series_fixture}
+    COMMAND $<TARGET_FILE:gen_elementary_series> ${_series_fixture} elementary_series_fixture
+    DEPENDS gen_elementary_series
+    VERBATIM)
+configure_file(codegen/test_polynomial_emit.f90.in
+    ${CMAKE_CURRENT_BINARY_DIR}/test_polynomial_emit.f90 COPYONLY)
+add_executable(test_polynomial_emit
+    ${CMAKE_CURRENT_BINARY_DIR}/test_polynomial_emit.f90 ${_series_fixture})
+target_link_libraries(test_polynomial_emit PRIVATE fortsym)
+add_test(NAME test_polynomial_emit COMMAND test_polynomial_emit)
+
 # A separate consumer must use the installed package without discovering the
 # implementation's C/C++ development packages or retaining the original prefix.
 configure_file(install/test_installed_package.cmake.in
