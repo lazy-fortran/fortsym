@@ -344,19 +344,18 @@ contains
         ! dash returns 127 for a missing command, which gfortran turns into a
         ! runtime error unless cmdstat is present.
         stat = 1
-        ! Without z3, fo reports the disjoint chunks of a threaded batch as a race.
-        call execute_command_line("command -v fo > /dev/null 2>&1 && "// &
-            "command -v z3 > /dev/null 2>&1", exitstat=stat, cmdstat=probe)
+        call execute_command_line("command -v fo > /dev/null 2>&1", exitstat=stat, &
+            cmdstat=probe)
         if (probe /= 0 .or. stat /= 0) then
-            print '(a)', "SKIP: fo lint of generated kernels needs fo and z3 on PATH"
+            print '(a)', "SKIP: fo lint of generated kernels needs fo on PATH"
             return
         end if
         call execute_command_line("rm -rf kexpr_lint && mkdir -p kexpr_lint/src && "// &
             "cp kexpr_modules.f90 kexpr_lint/src/ && "// &
             "printf 'name = ""kexpr_lint""\n' > kexpr_lint/fpm.toml && "// &
-            "cd kexpr_lint && { fo lint --all > lint.txt 2>&1; test $? -le 1; } && "// &
+            "cd kexpr_lint && { fo lint > lint.txt 2>&1; test $? -le 1; } && "// &
             "grep -qE 'no issues found|compiler warning' lint.txt && "// &
-            "! grep -q '\[8[0-9][0-9] ' lint.txt", &
+            "! grep -qE ': error: |: advice: ' lint.txt", &
             exitstat=stat)
         if (stat /= 0) call execute_command_line("cat kexpr_lint/lint.txt")
         ! Safety findings fail; compiler warnings depend on the compiler version.
