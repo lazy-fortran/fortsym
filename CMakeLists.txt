@@ -66,7 +66,7 @@ FetchContent_MakeAvailable(fortgen)
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(fortplot
     GIT_REPOSITORY https://github.com/lazy-fortran/fortplot.git
-    GIT_TAG f99f3690b54765a74afa3c715d886ffe7534f0b8
+    GIT_TAG 081506b993a8bca163f1c1dd63ef66f1d0cfd060
     GIT_SHALLOW FALSE
 )
 FetchContent_MakeAvailable(fortplot)
