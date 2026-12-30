@@ -153,7 +153,7 @@ endif()
 fortsym_add_test(test_fortsym_enzyme codegen/test_fortsym_enzyme.f90)
 fortsym_add_test(test_fortsym_complex_i codegen/test_fortsym_complex_i.f90)
 fortsym_add_test(test_fortsym_kernel_emit codegen/test_fortsym_kernel_emit.f90)
-fortsym_add_test(test_fortsym_kernel_refused codegen/test_fortsym_kernel_refused.f90)
+fortsym_add_test(test_fortsym_kernel_refused ../test_cmake/test_fortsym_kernel_refused.f90)
 set_tests_properties(test_fortsym_kernel_refused PROPERTIES
     PASS_REGULAR_EXPRESSION "emit_kernel refused refused_leaf")
 fortsym_add_test(test_fortsym_metal codegen/test_fortsym_metal.f90)
@@ -557,7 +557,7 @@ set(tensor_product ${CMAKE_CURRENT_BINARY_DIR}/tensor_apply.f90)
 add_custom_command(OUTPUT ${tensor_product}
     COMMAND gen_tensor_apply fortran ${tensor_product} 2 1 0 0 64
     DEPENDS gen_tensor_apply VERBATIM)
-add_executable(test_tensor_apply codegen/test_tensor_apply.f90 ${tensor_product})
+add_executable(test_tensor_apply ../test_cmake/test_tensor_apply.f90 ${tensor_product})
 target_link_libraries(test_tensor_apply PRIVATE OpenMP::OpenMP_Fortran)
 add_test(NAME test_tensor_apply COMMAND test_tensor_apply)
 

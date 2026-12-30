@@ -26,7 +26,7 @@ program test_fortsym_rigorous_abs
     x = sym(arena, 'x'); a = sym(arena, 'a'); b = sym(arena, 'b')
     k = sym(arena, 'k'); acc = sym(arena, 'acc')
     spec%args = [str('x')]; spec%outputs = [str('value')]
-    spec%runtime = interval_runtime('fixture', 'interval_t')
+    spec%runtime = interval_runtime('abs_fixture', 'interval_t')
     spec%elemental_procedure = .true.
     spec%name = str('absolute_image')
     source = emit_rigorous_kernel([abs(x)], spec, ok, why)
@@ -37,7 +37,7 @@ program test_fortsym_rigorous_abs
     if (.not. ok) error stop why
     open (newunit=u, file='rigorous_abs_fixture.f90', status='replace')
     call write_runtime(u)
-    write (u, '(a)') 'module leaves'//nl//'contains'//nl//chars(source)
+    write (u, '(a)') 'module abs_leaves'//nl//'contains'//nl//chars(source)
     reduced = engine%simplify(diff(abs(x), x))
     if (.not. reduced%ok) error stop chars(reduced%message)
     spec%name = str('absolute_derivative')
@@ -53,7 +53,7 @@ program test_fortsym_rigorous_abs
     spec%args = [str('x')]; spec%complex_args = [.true.]
     source = emit_float_kernel([abs(x)], spec, ok, why)
     if (.not. ok) error stop why
-    write (u, '(a)') chars(source)//nl//'end module leaves'
+    write (u, '(a)') chars(source)//nl//'end module abs_leaves'
     call write_checker(u)
     close (u)
     spec%runtime%abs = str('not-valid')
@@ -72,7 +72,7 @@ contains
         ! Test operands are small dyadics: add/mul/powi below are exact.
         ! Derivative boxes have endpoints +/-1 and +/-2: inversion is exact.
         ! Outside these finite fixtures this is not a production runtime.
-        write (unit, '(a)') 'module fixture'//nl// &
+        write (unit, '(a)') 'module abs_fixture'//nl// &
             'use iso_fortran_env, only: real64'//nl// &
             'use ieee_arithmetic, only: ieee_value,ieee_positive_inf'//nl// &
             'implicit none'//nl//'type interval_t'//nl// &
@@ -103,7 +103,7 @@ contains
             'else'//nl//'p=[x%lo/z%lo,x%lo/z%hi,x%hi/z%lo,x%hi/z%hi]'//nl// &
             'y=interval_t(minval(p),maxval(p))'//nl// &
             'end if'//nl//'end function'//nl// &
-            'end module fixture'
+            'end module abs_fixture'
     end subroutine write_runtime
 
     subroutine write_checker(unit)
@@ -111,7 +111,7 @@ contains
         write (unit, '(a)') 'program check'//nl// &
             'use iso_fortran_env, only: real64,real128'//nl// &
             'use ieee_arithmetic, only: ieee_is_finite'//nl// &
-            'use fixture'//nl//'use leaves'//nl//'implicit none'//nl// &
+            'use abs_fixture'//nl//'use abs_leaves'//nl//'implicit none'//nl// &
             'type(interval_t)::value,derivative'//nl// &
             'real(real64)::magnitude'//nl// &
             'real(real128)::a,b,z'//nl//'integer::j'//nl// &
