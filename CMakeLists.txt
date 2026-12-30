@@ -58,7 +58,7 @@ include(FetchContent)
 set(FORTGEN_BUILD_TESTING OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(fortgen
     GIT_REPOSITORY https://github.com/lazy-fortran/fortgen.git
-    GIT_TAG 6b8cf354cbf5d29c3c32374e123b64a3a7148f5e
+    GIT_TAG dd6cbff3a59ba4b219ee4ffc7ce4ca16cb84f3a3
     GIT_SHALLOW FALSE
 )
 FetchContent_MakeAvailable(fortgen)
@@ -66,7 +66,7 @@ FetchContent_MakeAvailable(fortgen)
 set(FORTPLOT_BUILD_FORTARRAY_ADAPTER OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(fortplot
     GIT_REPOSITORY https://github.com/lazy-fortran/fortplot.git
-    GIT_TAG 55912effe13bb09374dfd606b49c41dbe7f7c3cf
+    GIT_TAG f99f3690b54765a74afa3c715d886ffe7534f0b8
     GIT_SHALLOW FALSE
 )
 FetchContent_MakeAvailable(fortplot)

@@ -21,7 +21,7 @@ program test_fortsym_rigorous_functions
     spec%name = str('enclose_functions')
     spec%args = [str('x')]
     spec%outputs = [str('e'), str('s'), str('c'), str('l')]
-    spec%runtime = interval_runtime('fixture', 'interval_t')
+    spec%runtime = interval_runtime('functions_fixture', 'interval_t')
     source = emit_rigorous_kernel(roots, spec, ok, why)
     if (ok) error stop 'runtime without transcendental procedures accepted'
     spec%runtime%exp = str('rexponential')
@@ -34,7 +34,7 @@ program test_fortsym_rigorous_functions
     source = emit_rigorous_kernel(roots, spec, ok, why)
     if (.not. ok) error stop why
     open (newunit=unit, file='rigorous_functions_fixture.f90', status='replace')
-    write (unit, '(a)') 'module fixture'//nl// &
+    write (unit, '(a)') 'module functions_fixture'//nl// &
         'use iso_fortran_env, only: real64'//nl// &
         'implicit none'//nl// &
         'type interval_t'//nl// &
@@ -44,15 +44,15 @@ program test_fortsym_rigorous_functions
     call write_function(unit, 'rsine', '0.0_real64')
     call write_function(unit, 'rcosine', '1.0_real64')
     call write_function(unit, 'rlogarithm', '0.0_real64', '1d0')
-    write (unit, '(a)') 'end module fixture'//nl// &
-        'module leaves'//nl//'contains'//nl//chars(source)
+    write (unit, '(a)') 'end module functions_fixture'//nl// &
+        'module functions_leaves'//nl//'contains'//nl//chars(source)
     spec%name = str('float_functions')
     source = emit_float_kernel(roots, spec, ok, why)
     if (.not. ok) error stop why
-    write (unit, '(a)') chars(source)//nl//'end module leaves'
+    write (unit, '(a)') chars(source)//nl//'end module functions_leaves'
     write (unit, '(a)') 'program check_calls'//nl// &
         'use iso_fortran_env, only: real64, real128'//nl// &
-        'use fixture'//nl//'use leaves'//nl//'implicit none'//nl// &
+        'use functions_fixture'//nl//'use functions_leaves'//nl//'implicit none'//nl// &
         'type(interval_t) :: e,s,c,l'//nl// &
         'real(real64) :: ef,sf,cf,lf'//nl// &
         'call enclose_functions(interval_t(0d0,0d0),e,s,c,l)'//nl// &

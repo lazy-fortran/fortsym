@@ -33,13 +33,13 @@ program test_fortsym_rigorous_sincos
     end do
     spec%args = [str('x')]
     spec%outputs = [str('s'), str('c')]
-    spec%runtime = interval_runtime('fixture', 'interval_t')
+    spec%runtime = interval_runtime('sincos_fixture', 'interval_t')
     spec%runtime%sin = str('rsine')
     spec%runtime%cos = str('rcosine')
     spec%elemental_procedure = .true.
     open (newunit=u, file='rigorous_sincos_fixture.f90', status='replace')
     call write_runtime(u)
-    write (u, '(a)') 'module leaves'//nl//'contains'
+    write (u, '(a)') 'module sincos_leaves'//nl//'contains'
     call write_leaf('scalar_pair', roots)
     spec%runtime%sincos = str('rsincos')
     ! Complete pairs need only the paired procedure, not scalar fallbacks.
@@ -65,7 +65,7 @@ program test_fortsym_rigorous_sincos
     spec%runtime%sincos = str('invalid-name')
     source = emit_rigorous_kernel(roots, spec, ok, why)
     if (ok) error stop 'invalid paired runtime name accepted'
-    write (u, '(a)') 'end module leaves'
+    write (u, '(a)') 'end module sincos_leaves'
     call write_checker(u)
     close (u)
     call execute_command_line('gfortran -std=f2018 -fcheck=all '// &
@@ -97,7 +97,7 @@ contains
 
     subroutine write_runtime(unit)
         integer, intent(in) :: unit
-        write (unit, '(a)') 'module fixture'//nl// &
+        write (unit, '(a)') 'module sincos_fixture'//nl// &
             'use iso_fortran_env, only: real64'//nl// &
             'implicit none'//nl//'type interval_t'//nl// &
             'real(real64) :: lo,hi'//nl//'end type'//nl//'contains'
@@ -133,14 +133,14 @@ contains
             'real(real64)::p(4)'//nl// &
             'p=[x%lo*z%lo,x%lo*z%hi,x%hi*z%lo,x%hi*z%hi]'//nl// &
             'y=interval_t(minval(p),maxval(p))'//nl// &
-            'end function'//nl//'end module fixture'
+            'end function'//nl//'end module sincos_fixture'
     end subroutine write_runtime
 
     subroutine write_checker(unit)
         integer, intent(in) :: unit
         write (unit, '(a)') 'program check'//nl// &
             'use iso_fortran_env, only: real64,real128'//nl// &
-            'use fixture'//nl//'use leaves'//nl//'implicit none'//nl// &
+            'use sincos_fixture'//nl//'use sincos_leaves'//nl//'implicit none'//nl// &
             'type(interval_t)::s,c,ds,dc,ss,cc,rc,rs'//nl// &
             'real(real64)::x,sf,cf'//nl// &
             'real(real128)::z,sv,cv'//nl//'integer::j'//nl// &
