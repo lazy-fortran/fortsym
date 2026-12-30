@@ -157,7 +157,7 @@ module fortsym_kernel
         !> this to reproduce committed output against the same fortsym state.
         type(str_t)              :: generator_revision
         !> Exact command that regenerates the output. Empty retains the
-        !> conventional `fo exec <generator>` command.
+        !> conventional `fo run <generator>` command.
         type(str_t)              :: regenerate_command
         !> Optional Fortran module wrapper. A module gives consumers an
         !> explicit interface without maintaining a second handwritten one.
@@ -3497,7 +3497,7 @@ contains
             if (len(chars(spec%regenerate_command)) > 0) then
                 call b%append(chars(spec%regenerate_command))
             else
-                call b%append("fo exec ")
+                call b%append("fo run ")
                 call b%append(chars(spec%generator))
             end if
             call b%newline()

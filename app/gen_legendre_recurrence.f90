@@ -50,7 +50,7 @@ program gen_legendre_recurrence
     spec%generator = str("gen_legendre_recurrence")
     spec%generator_revision = str(trim(revision))
     spec%regenerate_command = str( &
-        "fo exec gen_legendre_recurrence -- OUTPUT_PATH FORTSYM_REVISION")
+        "fo run gen_legendre_recurrence -- OUTPUT_PATH FORTSYM_REVISION")
     spec%pure_procedure = .true.
     allocate (spec%args(5), spec%outputs(2))
     spec%args(1) = str("degree")

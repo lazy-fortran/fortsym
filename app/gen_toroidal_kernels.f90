@@ -75,7 +75,7 @@ contains
         result_spec%generator = str("gen_toroidal_kernels")
         result_spec%generator_revision = str(trim(revision))
         result_spec%regenerate_command = str( &
-            "fo exec gen_toroidal_kernels OUTPUT_DIR FORTSYM_REVISION")
+            "fo run gen_toroidal_kernels OUTPUT_DIR FORTSYM_REVISION")
         result_spec%pure_procedure = .true.
     end function base_spec
 

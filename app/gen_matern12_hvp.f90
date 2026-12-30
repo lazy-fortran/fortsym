@@ -103,7 +103,7 @@ program gen_matern12_hvp
     spec%generator = str('gen_matern12_hvp')
     spec%generator_revision = str(trim(revision(:revision_length)))
     spec%regenerate_command = str( &
-        'fo exec gen_matern12_hvp OUTPUT_PATH FORTSYM_REVISION')
+        'fo run gen_matern12_hvp OUTPUT_PATH FORTSYM_REVISION')
     source = emit_fortran_kernel_ir(ir, spec, good, message)
     if (.not. good) then
         write (output_unit, '(a)') 'emission failed: '//message

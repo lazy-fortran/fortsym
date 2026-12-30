@@ -9,7 +9,7 @@ listed in [compatibility-wolfram](compatibility-wolfram.md).
 
 ```bash
 build/bin/fortsym_wl_run path/to/script.wl   # CMake build
-fo exec fortsym_wl_run path/to/script.wl     # fo build
+fo run fortsym_wl_run path/to/script.wl     # fo build
 ```
 
 The runner parses and evaluates the `.wl` source directly and prints results in

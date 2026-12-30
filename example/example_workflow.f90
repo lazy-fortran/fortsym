@@ -3,7 +3,7 @@ program example_workflow
     ! prove an identity about it, ask several engines to agree, and emit a
     ! kernel.
     !
-    ! Run it with:  fo exec example_workflow
+    ! Run it with:  fo run example_workflow
     use, intrinsic :: iso_fortran_env, only: real64, output_unit
     use fortsym_string, only: str, chars
     use fortsym_arena, only: arena_t

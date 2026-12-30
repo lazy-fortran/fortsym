@@ -87,7 +87,7 @@ program gen_matern52_hvp
     spec%outputs(8) = str('ll_b_d')
     spec%generator = str('gen_matern52_hvp')
     spec%generator_revision = str(trim(revision(:revision_length)))
-    spec%regenerate_command = str('fo exec gen_matern52_hvp OUTPUT_PATH FORTSYM_REVISION')
+    spec%regenerate_command = str('fo run gen_matern52_hvp OUTPUT_PATH FORTSYM_REVISION')
     source = emit_fortran_kernel_ir(ir, spec, good, message)
     if (.not. good) error stop 1
 
