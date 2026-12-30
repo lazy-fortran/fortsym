@@ -26,7 +26,7 @@ fortgen = { git = "https://github.com/lazy-fortran/fortgen", rev = "dd6cbff3a59b
 # Plotting. fortsym samples an expression into arrays and maps options; it
 # implements no plotting of its own, and anything missing is fixed upstream in
 # fortplot rather than worked around here. See issue #44.
-fortplot = { git = "https://github.com/lazy-fortran/fortplot", rev = "f99f3690b54765a74afa3c715d886ffe7534f0b8" }
+fortplot = { git = "https://github.com/lazy-fortran/fortplot", rev = "081506b993a8bca163f1c1dd63ef66f1d0cfd060" }
 
 [fortran]
 implicit-typing = false
