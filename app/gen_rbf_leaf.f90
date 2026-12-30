@@ -47,7 +47,7 @@ program gen_rbf_leaf
     spec%generator = str('gen_rbf_leaf')
     spec%generator_revision = str(trim(revision(:revision_length)))
     spec%regenerate_command = str( &
-        'fo exec gen_rbf_leaf OUTPUT_PATH FORTSYM_REVISION')
+        'fo run gen_rbf_leaf OUTPUT_PATH FORTSYM_REVISION')
     source = emit_fortran_kernel_ir(ir, spec, good, message)
     if (.not. good) then
         write (output_unit, '(a)') 'gen_rbf_leaf: '//message

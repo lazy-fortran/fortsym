@@ -713,7 +713,7 @@ native was about 785x faster cold and 12x faster warm. These rows are
 diagnostic rather than a release baseline; broader complex-domain workloads
 and a pinned machine record remain open.
 
-`fo exec bench_chain_kernel` writes CSV rows of structural operation counts,
+`fo run bench_chain_kernel` writes CSV rows of structural operation counts,
 after global CSE, for two chain-rule-heavy kernels: the value, gradient and
 Hessian of three field quantities that share the intermediate
 v = (p - A/c)/h, and the guiding-centre rates of a Boozer field. Each kernel
@@ -724,7 +724,7 @@ FLOPs for the Hessian and 78 against 39 FLOPs for the rates, both folded
 with `fold_numbers`. Counts compare
 generated variants; runtime belongs to the consumer's benchmark.
 
-`fo exec bench_native` writes CSV rows for warm, batched end-to-end native and
+`fo run bench_native` writes CSV rows for warm, batched end-to-end native and
 SymEngine simplify, differentiation, and expansion calls. It also includes a
 `simplify_flat_like_terms` cold row with 64 repeated terms over a fresh symbol,
 exercising the high-arity simplifier without a cache hit. Each row
@@ -787,7 +787,7 @@ including duplicate and dependent-base fallback cases, passed its independent
 behavioral check. This remains a local diagnostic rather than a SymPy parity
 claim.
 
-`fo exec bench_complexdom` writes the `complexdom_v1` native rows used for the
+`fo run bench_complexdom` writes the `complexdom_v1` native rows used for the
 complex-domain cache comparison. Its cold scope clears the assumption-context
 pair and single-result caches before each split or conjugation call; its warm
 scope primes the relevant cache and then reuses the prebuilt expressions. All
@@ -868,7 +868,7 @@ correctness-checked rows; its cold and warm ratios were 0.459× and 0.0050×
 SymPy, so both rows remain enforced. The latest matrix therefore has 118 rows,
 102 enforced rows, and zero unwaived violations.
 
-`fo exec bench_algebraic` measures the public Fortran `qqbar1` bridge, including
+`fo run bench_algebraic` measures the public Fortran `qqbar1` bridge, including
 text validation, FLINT reconstruction, the exact operation, canonical
 serialization, and immediate fetch. It covers irreducible, reducible, and
 repeated-root normalization; Gaussian-rational construction; arithmetic;
@@ -927,7 +927,7 @@ The full text/serialization/ABI wrapper gap was larger for small branch
 queries: principal square root and component-sign rows were 16.57x and 27.73x
 the direct kernel floor, but the run does not isolate individual overheads.
 The near-64-KiB height refusal completed in 1.50 ms. GNU `time` recorded
-42,760 KiB command-level RSS for the `fo exec` driver plus bridge child and
+42,760 KiB command-level RSS for the `fo run` driver plus bridge child and
 11,724 KiB for the direct executable; these scopes are not comparable.
 Affinity was fixed and the `powersave` governor was not controlled, so these
 measurements are diagnostic and do not establish performance parity or a

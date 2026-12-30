@@ -589,14 +589,14 @@ is the Killing residual.
 The built examples keep physical assumptions at the application boundary:
 
 ```text
-fo exec example_de_sitter
-fo exec example_gps_newtonian_limit
-fo exec example_pseudo_riemannian
-fo exec example_magnetic_flux_coordinates
-fo exec example_boozer_coordinates
-fo exec example_spherical_coordinates
-fo exec example_cylindrical_coordinates
-fo exec example_cylindrical_fourier
+fo run example_de_sitter
+fo run example_gps_newtonian_limit
+fo run example_pseudo_riemannian
+fo run example_magnetic_flux_coordinates
+fo run example_boozer_coordinates
+fo run example_spherical_coordinates
+fo run example_cylindrical_coordinates
+fo run example_cylindrical_fourier
 ```
 
 `example_de_sitter` uses the flat-slicing metric
