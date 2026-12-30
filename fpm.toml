@@ -22,11 +22,11 @@ auto-tests = true
 link = ["symengine", "flint", "mpfr", "gmp", "stdc++", "dl"]
 
 [dependencies]
-fortgen = { git = "https://github.com/lazy-fortran/fortgen", rev = "4f443431dac4473df73ef5088c4b6bbf7f132557" }
+fortgen = { git = "https://github.com/lazy-fortran/fortgen", rev = "6b8cf354cbf5d29c3c32374e123b64a3a7148f5e" }
 # Plotting. fortsym samples an expression into arrays and maps options; it
 # implements no plotting of its own, and anything missing is fixed upstream in
 # fortplot rather than worked around here. See issue #44.
-fortplot = { git = "https://github.com/lazy-fortran/fortplot", rev = "e29495c91193ceca8a37ea22f443a68a30e103b9" }
+fortplot = { git = "https://github.com/lazy-fortran/fortplot", rev = "55912effe13bb09374dfd606b49c41dbe7f7c3cf" }
 
 [fortran]
 implicit-typing = false
@@ -63,3 +63,6 @@ graph = false
 examples = ["doc_quickstart", "doc_gotchas", "doc_basics", "doc_simplify",
     "doc_calculus", "doc_solvers", "doc_matrices", "doc_derivatives", "doc_zero_test",
     "doc_geometry", "doc_codegen", "doc_codegen_coulomb", "doc_plot"]
+
+[extra.fo]
+raise-pins = true
