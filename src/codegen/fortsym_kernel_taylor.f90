@@ -32,8 +32,7 @@ module fortsym_kernel_taylor
     use fortsym_kernel_ir, only: kernel_ir_t, lower_kernel_ir, &
         IR_LITERAL, IR_SYMBOL, IR_CONSTANT, IR_ADD, IR_MUL, IR_POW, IR_FUNCTION
     use fortsym_kernel_emit, only: fortran_constant_text
-    use fortgen_string, only: fg_str_t => str_t, fg_str => str, &
-        shortest_decimal
+    use fortgen_string, only: shortest_decimal
     use fortgen_layout, only: wrap_fortran_source
     use fortgen_mnemonic, only: name_pool_t, mnemonic_reserved_words, mnemonic_token, &
         mnemonic_number, mnemonic_product, mnemonic_sum, mnemonic_power, mnemonic_call
@@ -265,13 +264,13 @@ contains
         integer, intent(inout) :: n_temps
         type(strbuf_t), intent(inout) :: body
         type(str_t) :: name, text
-        type(fg_str_t), allocatable :: terms(:)
+        type(str_t), allocatable :: terms(:)
         integer :: j, child
 
         allocate (terms(ir%nodes(idx)%n_operands))
         do j = 1, size(terms)
             child = ir%operands(ir%nodes(idx)%first_operand + j - 1)
-            terms(j) = fg_str(chars(ref(child)%token))
+            terms(j) = ref(child)%token
         end do
         name = fresh(spec, temp_names, mnemonic_sum(terms))
         call append_temp_name(temp_names, n_temps, name)
@@ -334,7 +333,7 @@ contains
             name = fresh(spec, temp_names, stem)
         else
             name = fresh(spec, temp_names, mnemonic_product( &
-                [fg_str(chars(a%token)), fg_str(chars(b%token))]))
+                [a%token, b%token]))
         end if
         call append_temp_name(temp_names, n_temps, name)
         if (.not. a%has_array .or. .not. b%has_array) then
@@ -486,10 +485,10 @@ contains
         case ("sin", "cos")
             synth_id = synth_id + 1
             sname = fresh(spec, temp_names, mnemonic_call("sin", &
-                [fg_str(chars(argref%token))]))
+                [argref%token]))
             call append_temp_name(temp_names, n_temps, sname)
             cname = fresh(spec, temp_names, mnemonic_call("cos", &
-                [fg_str(chars(argref%token))]))
+                [argref%token]))
             call append_temp_name(temp_names, n_temps, cname)
             call body%append("    call ")
             call body%append(spec%sincos_name)
@@ -514,7 +513,7 @@ contains
         case ("exp")
             synth_id = synth_id + 1
             name = fresh(spec, temp_names, mnemonic_call("exp", &
-                [fg_str(chars(argref%token))]))
+                [argref%token]))
             call append_temp_name(temp_names, n_temps, name)
             call body%append("    call ")
             call body%append(spec%exp_name)

@@ -324,8 +324,9 @@ Versions, licences and linking rules are in `LEGAL.md` §3 and
 
 - The scalar Fortran/CUDA backend uses `lazy-fortran/fortgen` (MIT), pinned in
   `fpm.toml` and `CMakeLists.txt`.
-- `src/codegen/fortsym_fortgen_adapter.f90` is original field-mapping code;
-  it contains no adapted third-party algorithm.
+- `src/codegen/fortsym_fortgen_adapter.f90` is original code that appends
+  symbolic stages to a typed kernel graph. It contains no adapted third-party
+  algorithm.
 - `app/gen_tensor_apply.f90` is an original command-line driver for the
   tensor-product emitter, which schedules FortGen (lazy-fortran/fortgen #27).
   The method is standard sum factorisation, as in Orszag, *Spectral methods

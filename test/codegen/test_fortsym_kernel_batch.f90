@@ -19,7 +19,6 @@ program test_fortsym_kernel_batch
     use fortsym_kernel, only: kernel_spec_t, emit_kernel, emit_kernel_batch, &
         batch_layout_t
     use fortgen_batch_layout, only: GROUP_INPUT, GROUP_OUTPUT
-    use fortgen_string, only: fg_str => str
     implicit none
 
     integer :: nfail = 0
@@ -309,7 +308,7 @@ contains
         logical :: good
         integer :: unit, stat
 
-        layout%names = [fg_str("coordinates_of_points"), fg_str("values_at_points")]
+        layout%names = [str("coordinates_of_points"), str("values_at_points")]
         layout%roles = [GROUP_INPUT, GROUP_OUTPUT]
         layout%widths = [2, 0]
         layout%arg_group = [1, 1, 0]
@@ -330,7 +329,7 @@ contains
         call execute_command_line("gfortran -fopenmp -fsyntax-only klong.f90", &
             exitstat=stat)
         call ok("wrapped OpenMP directive compiles", stat == 0)
-        layout%names = [fg_str("batch_hi"), fg_str("values_at_points")]
+        layout%names = [str("batch_hi"), str("values_at_points")]
         src = chars(emit_kernel_batch(roots, spec, layout, good, message, threaded=.true.))
         call ok("batch refuses a group named batch_hi", .not. good .and. &
             index(message, "batch_hi") > 0)
@@ -438,7 +437,7 @@ contains
         logical :: good
         integer :: k, unit, stat
 
-        layout%names = [fg_str("xy"), fg_str("val")]
+        layout%names = [str("xy"), str("val")]
         layout%roles = [GROUP_INPUT, GROUP_OUTPUT]
         layout%widths = [2, 0]
         layout%arg_group = [1, 1, 0]

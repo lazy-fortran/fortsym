@@ -1,12 +1,9 @@
 module fortsym_kernel_ir
-    ! Backend-neutral lowering for scalar expression kernels.
+    ! Expressions as FortGen's kernel IR.
     !
-    ! The expression arena is an excellent symbolic representation but it is
-    ! not a code-generator interface: it exposes Fortran-owned names, exact
-    ! arithmetic, and engine-facing node kinds. This module freezes a reachable
-    ! expression DAG into a compact, typed IR. Fortran, CUDA, HIP, and SYCL
-    ! emitters can consume the same node and operand arrays without adding
-    ! backend syntax to the symbolic printer.
+    ! The arena exposes exact arithmetic and engine-facing node kinds, which a
+    ! code generator must not see. This module freezes the reachable part of an
+    ! expression into the nodes and operands that every FortGen backend reads.
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use, intrinsic :: iso_fortran_env, only: real64
     use fortsym_arena, only: arena_t, NK_INT, NK_RAT, NK_REAL, NK_SYM, &
@@ -15,7 +12,9 @@ module fortsym_kernel_ir
     use fortsym_exact, only: exact_to_real
     use fortsym_algebraic, only: algebraic_to_real
     use fortsym_expr, only: expr_t
-    use fortsym_string, only: chars, str, str_t
+    use fortsym_string, only: chars, str
+    use fortgen_kernel_ir, only: kernel_ir_t, kernel_ir_node_t, IR_LITERAL, &
+        IR_SYMBOL, IR_CONSTANT, IR_ADD, IR_MUL, IR_POW, IR_FUNCTION
     implicit none
     private
 
@@ -25,43 +24,7 @@ module fortsym_kernel_ir
 
     integer, parameter :: dp = real64
 
-    integer, parameter :: IR_LITERAL = 1
-    integer, parameter :: IR_SYMBOL = 2
-    integer, parameter :: IR_CONSTANT = 3
-    integer, parameter :: IR_ADD = 4
-    integer, parameter :: IR_MUL = 5
-    integer, parameter :: IR_POW = 6
-    integer, parameter :: IR_FUNCTION = 7
-
-    type :: kernel_ir_node_t
-        integer :: operation = 0
-        integer :: first_operand = 0
-        integer :: n_operands = 0
-        real(dp) :: value = 0.0_dp
-        type(str_t) :: name
-    end type kernel_ir_node_t
-
-    type :: kernel_ir_t
-        type(kernel_ir_node_t), allocatable :: nodes(:)
-        integer, allocatable :: operands(:)
-        integer, allocatable :: outputs(:)
-        integer :: n_nodes = 0
-        integer :: n_operands = 0
-    contains
-        procedure :: clear => kernel_ir_clear
-    end type kernel_ir_t
-
 contains
-
-    subroutine kernel_ir_clear(self)
-        class(kernel_ir_t), intent(inout) :: self
-
-        if (allocated(self%nodes)) deallocate(self%nodes)
-        if (allocated(self%operands)) deallocate(self%operands)
-        if (allocated(self%outputs)) deallocate(self%outputs)
-        self%n_nodes = 0
-        self%n_operands = 0
-    end subroutine kernel_ir_clear
 
     !> Lower `roots` into IR. Optional `locals` are symbols standing for
     !> `values`, in evaluation order: each value may read earlier locals.

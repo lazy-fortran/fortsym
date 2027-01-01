@@ -22,6 +22,7 @@ module fortsym_dialect
     ! DIA_WOLFRAM has a separate bounded script surface because the consumers
     ! provide an existing Wolfram derivation corpus.
     use fortsym_string, only: str_t, str
+    use fortgen_functions, only: fortran_function_spelling
     implicit none
     private
 
@@ -29,8 +30,6 @@ module fortsym_dialect
     public :: DIA_NATIVE, DIA_SYMENGINE, DIA_YACAS, DIA_SYMPY, DIA_MAXIMA, &
         DIA_FORTRAN, DIA_WOLFRAM, DIA_LATEX
     public :: fn_spelling, fn_canonical
-    public :: fortran_function_supported, fortran_function_arity_ok
-    public :: fortran_function_uses_special
     public :: const_spelling, const_canonical
 
     integer, parameter :: DIA_NATIVE = 1 !< fortsym's own notation
@@ -191,20 +190,7 @@ contains
             case default;        s = str(canonical)
             end select
         case (DIA_FORTRAN)
-            select case (canonical)
-            case ("loggamma"); s = str("log_gamma")
-            case ("besselj");  s = str("bessel_jn")
-            case ("bessely");  s = str("bessel_yn")
-            case ("besseli");  s = str("bessel_in")
-            case ("besselk");  s = str("bessel_kn")
-            case ("elliptic_k"); s = str("ellip_k")
-            case ("elliptic_e"); s = str("ellip_e")
-            case ("elliptic_k_log_a"); s = str("ellip_k_log_a")
-            case ("elliptic_k_log_b"); s = str("ellip_k_log_b")
-            case ("Min");      s = str("min")
-            case ("Max");      s = str("max")
-            case default;       s = str(canonical)
-            end select
+            s = str(fortran_function_spelling(canonical))
         case default
             s = str(canonical)
         end select
@@ -275,52 +261,6 @@ contains
             s = str(spelling)
         end select
     end function fn_canonical
-
-    !> Canonical heads accepted by the real scalar Fortran kernel emitter.
-    !> Unknown heads must be rejected before source text is returned: emitting
-    !> an unqualified identifier would defer a symbolic error to compilation.
-    pure logical function fortran_function_supported(name) result(ok)
-        character(*), intent(in) :: name
-
-        select case (name)
-        case ("sin", "cos", "tan", "asin", "acos", "atan", "atan2", &
-                "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", &
-                "exp", "log", "log10", "sqrt", "abs", "erf", "erfc", &
-                "gamma", "loggamma", "max", "min", "Min", "Max", &
-                "besselj", "bessely", "besseli", "besselk", &
-                "elliptic_k", "elliptic_e", "elliptic_k_log_a", "elliptic_k_log_b")
-            ok = .true.
-        case default
-            ok = .false.
-        end select
-    end function fortran_function_supported
-
-    !> Arity of a canonical function in the scalar Fortran kernel surface.
-    pure logical function fortran_function_arity_ok(name, n) result(ok)
-        character(*), intent(in) :: name
-        integer, intent(in) :: n
-
-        if (name == "max" .or. name == "min" .or. name == "Min" .or. &
-            name == "Max") then
-            ok = n >= 2
-        else if (name == "atan2" .or. name == "besselj" .or. &
-                name == "bessely" .or. name == "besseli" .or. &
-                name == "besselk" .or. name == "elliptic_k_log_a" .or. &
-                name == "elliptic_k_log_b") then
-            ok = n == 2
-        else
-            ok = n == 1
-        end if
-    end function fortran_function_arity_ok
-
-    !> Whether a mapped function is provided by fortnum's special umbrella.
-    pure logical function fortran_function_uses_special(name) result(ok)
-        character(*), intent(in) :: name
-
-        ok = name == "besseli" .or. name == "besselk" .or. &
-            name == "elliptic_k" .or. name == "elliptic_e" .or. &
-            name == "elliptic_k_log_a" .or. name == "elliptic_k_log_b"
-    end function fortran_function_uses_special
 
     !> Spelling of a named constant. fortsym's canonical names are pi, e, i,
     !> oo, zoo, and nan.
