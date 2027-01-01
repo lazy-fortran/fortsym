@@ -21,8 +21,7 @@ module fortsym_kernel_typed
     use fortsym_kernel_ir, only: kernel_ir_t, lower_kernel_ir, &
         IR_LITERAL, IR_SYMBOL, IR_CONSTANT, IR_ADD, IR_MUL, IR_POW, IR_FUNCTION
     use fortsym_kernel_emit, only: fortran_constant_text
-    use fortgen_string, only: fg_str_t => str_t, fg_str => str, fg_chars => chars, &
-        shortest_decimal
+    use fortgen_string, only: shortest_decimal
     use fortgen_layout, only: wrap_fortran_source
     use fortgen_mnemonic, only: name_pool_t, mnemonic_reserved_words, mnemonic_token, &
         mnemonic_number, mnemonic_product, mnemonic_sum, mnemonic_power, mnemonic_call, &
@@ -436,7 +435,7 @@ contains
         type(kernel_ir_t), intent(in) :: ir
         type(typed_kernel_spec_t), intent(in) :: spec
         type(str_t), allocatable :: temps(:)
-        type(fg_str_t), allocatable :: tokens(:), parts(:)
+        type(str_t), allocatable :: tokens(:), parts(:)
         type(name_pool_t) :: pool
         character(:), allocatable :: prefix, stem
         integer :: k, j, first, exponent
@@ -467,9 +466,9 @@ contains
             end do
             select case (ir%nodes(k)%operation)
             case (IR_LITERAL)
-                tokens(k) = fg_str(mnemonic_number(ir%nodes(k)%value))
+                tokens(k) = str(mnemonic_number(ir%nodes(k)%value))
             case (IR_SYMBOL, IR_CONSTANT)
-                tokens(k) = fg_str(mnemonic_token(chars(ir%nodes(k)%name)))
+                tokens(k) = str(mnemonic_token(chars(ir%nodes(k)%name)))
             case default
                 select case (ir%nodes(k)%operation)
                 case (IR_ADD)
@@ -479,18 +478,18 @@ contains
                 case (IR_POW)
                     exponent = ir%operands(first + 1)
                     if (ir%nodes(exponent)%operation == IR_LITERAL) then
-                        stem = mnemonic_power(fg_chars(parts(1)), &
+                        stem = mnemonic_power(chars(parts(1)), &
                             ir%nodes(exponent)%value, .true.)
                     else
-                        stem = mnemonic_binary(fg_chars(parts(1)), "pow", &
-                            fg_chars(parts(2)), "power")
+                        stem = mnemonic_binary(chars(parts(1)), "pow", &
+                            chars(parts(2)), "power")
                     end if
                 case default
                     stem = mnemonic_call(chars(ir%nodes(k)%name), parts)
                 end select
                 temps(k) = str(pool%claim(prefix//stem))
-                tokens(k) = fg_str(stem)
-                if (len(prefix) == 0) tokens(k) = fg_str(chars(temps(k)))
+                tokens(k) = str(stem)
+                if (len(prefix) == 0) tokens(k) = temps(k)
             end select
             deallocate (parts)
         end do

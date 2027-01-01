@@ -23,10 +23,9 @@ module fortsym_rigorous_emit
         NK_MUL, NK_POW, NK_FUNC, NK_BIG_INT, NK_BIG_RAT, node_kind_name
     use fortsym_expr, only: expr_t
     use fortsym_string, only: str_t, strbuf_t, str, chars
-    use fortsym_names, only: valid_fortran_name
+    use fortgen_names, only: valid_fortran_name
     use fortsym_exact, only: exact_add, exact_mul, exact_pow
-    use fortgen_string, only: fg_str_t => str_t, fg_str => str, fg_chars => chars, &
-        shortest_decimal
+    use fortgen_string, only: shortest_decimal
     use fortgen_mnemonic, only: name_pool_t, mnemonic_reserved_words, mnemonic_token, &
         mnemonic_number, mnemonic_product, mnemonic_sum, mnemonic_power, mnemonic_call, &
         mnemonic_binary
@@ -1579,7 +1578,7 @@ contains
         type(rir_t), intent(in) :: ir
         type(rigorous_kernel_spec_t), intent(in) :: spec
         type(str_t), allocatable :: temps(:)
-        type(fg_str_t), allocatable :: tokens(:)
+        type(str_t), allocatable :: tokens(:)
         type(name_pool_t) :: pool
         character(:), allocatable :: prefix, stem, a, b
         type(rop_t) :: r
@@ -1605,25 +1604,25 @@ contains
             r = ir%ops(k)
             a = ""
             b = ""
-            if (r%a > 0) a = fg_chars(tokens(r%a))
-            if (r%b > 0) b = fg_chars(tokens(r%b))
+            if (r%a > 0) a = chars(tokens(r%a))
+            if (r%b > 0) b = chars(tokens(r%b))
             select case (r%op)
             case (OP_ARG)
                 temps(k) = spec%args(r%n)
-                tokens(k) = fg_str(mnemonic_token(chars(spec%args(r%n))))
+                tokens(k) = str(mnemonic_token(chars(spec%args(r%n))))
                 cycle
             case (OP_POINT)
                 stem = mnemonic_number(r%x)
             case (OP_ADD)
-                stem = mnemonic_sum([fg_str(a), fg_str(b)])
+                stem = mnemonic_sum([str(a), str(b)])
             case (OP_SUB)
-                stem = mnemonic_sum([fg_str(a), fg_str("neg_"//b)])
+                stem = mnemonic_sum([str(a), str("neg_"//b)])
             case (OP_MUL)
-                stem = mnemonic_product([fg_str(a), fg_str(b)])
+                stem = mnemonic_product([str(a), str(b)])
             case (OP_DIV)
                 stem = mnemonic_binary(a, "over", b, "quot")
             case (OP_NEG)
-                stem = mnemonic_product([fg_str("neg_one"), fg_str(a)])
+                stem = mnemonic_product([str("neg_one"), str(a)])
             case (OP_INV)
                 stem = mnemonic_power(a, -1.0_dp, .true.)
             case (OP_SQRT)
@@ -1631,23 +1630,23 @@ contains
             case (OP_POWI)
                 stem = mnemonic_power(a, real(r%n, dp), .true.)
             case (OP_SCALE)
-                stem = mnemonic_product([fg_str(mnemonic_number(r%x)), fg_str(a)])
+                stem = mnemonic_product([str(mnemonic_number(r%x)), str(a)])
             case (OP_EXP)
-                stem = mnemonic_call("exp", [fg_str(a)])
+                stem = mnemonic_call("exp", [str(a)])
             case (OP_SIN)
-                stem = mnemonic_call("sin", [fg_str(a)])
+                stem = mnemonic_call("sin", [str(a)])
             case (OP_COS)
-                stem = mnemonic_call("cos", [fg_str(a)])
+                stem = mnemonic_call("cos", [str(a)])
             case (OP_ABS)
-                stem = mnemonic_call("abs", [fg_str(a)])
+                stem = mnemonic_call("abs", [str(a)])
             case (OP_LOG)
-                stem = mnemonic_call("log", [fg_str(a)])
+                stem = mnemonic_call("log", [str(a)])
             case default
                 stem = "c"
             end select
             temps(k) = str(pool%claim(prefix//stem))
-            tokens(k) = fg_str(stem)
-            if (len(prefix) == 0) tokens(k) = fg_str(chars(temps(k)))
+            tokens(k) = str(stem)
+            if (len(prefix) == 0) tokens(k) = temps(k)
         end do
     end function temporary_names
 

@@ -24,29 +24,24 @@ module fortsym_kernel
     use fortsym_rewrite_check, only: check_rewrites, check_statements
     use fortsym_eval, only: binding_t, eval_expr
     use fortsym_exact, only: exact_to_real
-    use fortsym_dialect, only: dialect_t, dialect, DIA_FORTRAN, fn_spelling, &
-        fortran_function_uses_special
+    use fortsym_dialect, only: dialect_t, dialect, DIA_FORTRAN, fn_spelling
+    use fortgen_functions, only: fortran_function_uses_special
     use fortsym_context, only: kernel_binding_t, active_bindings
     use fortsym_print, only: print_expr_sub, &
         fortran_roots_representable, fortran_roots_representable_kind, &
         binding_omits_arguments, binding_matches
-    use fortsym_names, only: valid_fortran_name, same_fortran_name, &
+    use fortgen_names, only: valid_fortran_name, same_fortran_name, &
         map_fortran_names
-    use fortsym_kernel_target, only: TARGET_DEFAULT_VALUE => TARGET_DEFAULT, &
-        TARGET_FORTRAN_CPU_VALUE => TARGET_FORTRAN_CPU, &
-        TARGET_FORTRAN_OPENMP_TARGET_VALUE => TARGET_FORTRAN_OPENMP_TARGET, &
-        TARGET_FORTRAN_OPENACC_VALUE => TARGET_FORTRAN_OPENACC, &
-        TARGET_DUAL_VALUE => TARGET_FORTRAN_OPENMP_TARGET_AND_OPENACC, &
-        TARGET_CUDA_VALUE => TARGET_CUDA, &
-        TARGET_SIMD_VALUE => TARGET_FORTRAN_OPENMP_SIMD, &
-        TARGET_METAL_VALUE => TARGET_METAL, &
+    use fortgen_kernel_target, only: TARGET_DEFAULT, TARGET_FORTRAN_CPU, &
+        TARGET_FORTRAN_OPENMP_TARGET, TARGET_FORTRAN_OPENACC, &
+        TARGET_FORTRAN_OPENMP_TARGET_AND_OPENACC, TARGET_CUDA, &
+        TARGET_FORTRAN_OPENMP_SIMD, TARGET_METAL, &
         target_directives, target_is_valid, target_name
-    use fortgen_string, only: fg_str => str, fg_chars => chars, fg_str_t => str_t
     use fortgen_mnemonic, only: name_pool_t, mnemonic_reserved_words, mnemonic_token, &
         mnemonic_number, mnemonic_product, mnemonic_sum, mnemonic_power, mnemonic_call, &
         mnemonic_binary, mnemonic_owned
     use fortgen_batch_layout, only: batch_layout_t, GROUP_INPUT, validate_batch_layout
-    use fortsym_precision, only: PRECISION_REAL64, PRECISION_REAL32, &
+    use fortgen_precision, only: PRECISION_REAL64, PRECISION_REAL32, &
         PRECISION_MIXED, precision_is_valid, precision_name
     implicit none
     private
@@ -65,15 +60,6 @@ module fortsym_kernel
     public :: CSE_NONE, CSE_THRESHOLDED, CSE_FULL
     public :: PRECISION_REAL64, PRECISION_REAL32, PRECISION_MIXED
     public :: precision_name
-
-    integer, parameter :: TARGET_DEFAULT = TARGET_DEFAULT_VALUE
-    integer, parameter :: TARGET_FORTRAN_CPU = TARGET_FORTRAN_CPU_VALUE
-    integer, parameter :: TARGET_FORTRAN_OPENMP_TARGET = &
-        TARGET_FORTRAN_OPENMP_TARGET_VALUE
-    integer, parameter :: TARGET_FORTRAN_OPENACC = TARGET_FORTRAN_OPENACC_VALUE
-    integer, parameter :: TARGET_FORTRAN_OPENMP_TARGET_AND_OPENACC = TARGET_DUAL_VALUE
-    integer, parameter :: TARGET_CUDA = TARGET_CUDA_VALUE
-    integer, parameter :: TARGET_FORTRAN_OPENMP_SIMD = TARGET_SIMD_VALUE
 
     !> CSE policy choices. FULL is the historical behaviour. THRESHOLDED
     !> names only repeated compounds whose tree recomputation cost reaches
@@ -927,7 +913,7 @@ contains
         type(arena_t), intent(in) :: a
         integer, intent(in) :: id
         character(:), allocatable :: stem
-        type(fg_str_t), allocatable :: tokens(:)
+        type(str_t), allocatable :: tokens(:)
         logical, allocatable :: known(:)
 
         allocate (tokens(a%size()))
@@ -1092,10 +1078,10 @@ contains
         type(cse_result_t), intent(inout) :: res
         type(expr_t), intent(in) :: roots(:)
         type(kernel_spec_t), intent(in) :: spec
-        type(fg_str_t), intent(in), optional :: extra(:)
+        type(str_t), intent(in), optional :: extra(:)
         type(arena_t), pointer :: a
         type(name_pool_t) :: pool
-        type(fg_str_t), allocatable :: tokens(:)
+        type(str_t), allocatable :: tokens(:)
         logical, allocatable :: known(:)
         character(:), allocatable :: prefix, stem
         integer, allocatable :: label(:)
@@ -1122,7 +1108,7 @@ contains
         end if
         if (present(extra)) then
             do k = 1, size(extra)
-                call reserve_identifiers(pool, fg_chars(extra(k)))
+                call reserve_identifiers(pool, chars(extra(k)))
             end do
         end if
         do k = 1, a%size()
@@ -1154,8 +1140,8 @@ contains
             end if
             if (owner > 0) stem = mnemonic_owned(stem, root_name(spec, owner))
             res%names(k) = str(pool%claim(prefix//stem))
-            tokens(res%ids(k)) = fg_str(stem)
-            if (len(prefix) == 0) tokens(res%ids(k)) = fg_str(chars(res%names(k)))
+            tokens(res%ids(k)) = str(stem)
+            if (len(prefix) == 0) tokens(res%ids(k)) = res%names(k)
             known(res%ids(k)) = .true.
         end do
     contains
@@ -1238,14 +1224,14 @@ contains
     recursive function node_stem(a, id, tokens, known) result(stem)
         type(arena_t), intent(in) :: a
         integer, intent(in) :: id
-        type(fg_str_t), intent(inout) :: tokens(:)
+        type(str_t), intent(inout) :: tokens(:)
         logical, intent(inout) :: known(:)
         character(:), allocatable :: stem
-        type(fg_str_t), allocatable :: parts(:)
+        type(str_t), allocatable :: parts(:)
         integer :: k, exponent
 
         if (known(id)) then
-            stem = fg_chars(tokens(id))
+            stem = chars(tokens(id))
             return
         end if
         select case (a%kind_of(id))
@@ -1260,7 +1246,7 @@ contains
         case (NK_ADD, NK_MUL, NK_FUNC)
             allocate (parts(a%nargs_of(id)))
             do k = 1, size(parts)
-                parts(k) = fg_str(node_stem(a, a%arg_of(id, k), tokens, known))
+                parts(k) = str(node_stem(a, a%arg_of(id, k), tokens, known))
             end do
             select case (a%kind_of(id))
             case (NK_ADD); stem = mnemonic_sum(parts)
@@ -1283,7 +1269,7 @@ contains
         case default
             stem = "c"
         end select
-        tokens(id) = fg_str(stem)
+        tokens(id) = str(stem)
         known(id) = .true.
     end function node_stem
 
@@ -1837,7 +1823,7 @@ contains
 
         spec = spec_in
         if (.not. allocated(spec%bindings)) call active_bindings(spec%bindings)
-        if (spec%target == TARGET_METAL_VALUE) then
+        if (spec%target == TARGET_METAL) then
             s = str("")
             if (present(ok)) ok = .false.
             if (present(message)) message = "kernel emitter: Metal target requires Metal emitter"
@@ -2148,9 +2134,7 @@ contains
         end if
         name = chars(mapped_spec%name)//"_batch"
         inner = chars(mapped_spec%name)//"_columns"
-        call validate_batch_layout(layout, [(fg_str(chars(mapped_spec%args(k))), &
-            k = 1, size(mapped_spec%args))], [(fg_str(chars(mapped_spec%outputs(k))), &
-            k = 1, size(mapped_spec%outputs))], &
+        call validate_batch_layout(layout, mapped_spec%args, mapped_spec%outputs, &
             [character(len=64) :: "batch_n", "batch_i", "batch_lo", "batch_hi", name, inner], &
             ok, message)
         if (.not. ok) return
@@ -2173,7 +2157,7 @@ contains
 
         call plan_temporaries(mapped_roots, mapped_spec, res)
         call name_temporaries(res, mapped_roots, mapped_spec, &
-            [fg_str("batch_n"), fg_str("batch_i"), fg_str(name), fg_str(inner), &
+            [str("batch_n"), str("batch_i"), str(name), str(inner), &
             layout%names])
         do k = 1, res%n
             if (column_name(chars(res%names(k)))) then
@@ -2226,7 +2210,7 @@ contains
             call header%append(pure_prefix//"subroutine "//name//"(batch_n")
         end if
         do g = 1, size(layout%names)
-            call header%append(", "//fg_chars(layout%names(g)))
+            call header%append(", "//chars(layout%names(g)))
         end do
         do j = 1, size(mapped_spec%args)
             if (layout%arg_group(j) == 0) call header%append(", "//chars(mapped_spec%args(j)))
@@ -2246,7 +2230,7 @@ contains
             else
                 call header%append("    "//output_type//", intent(out) :: ")
             end if
-            call header%append(fg_chars(layout%names(g))//"(batch_n")
+            call header%append(chars(layout%names(g))//"(batch_n")
             if (layout%widths(g) > 0) call header%append(", "//chars(str(layout%widths(g))))
             call header%append(")")
             call append_wrapped(body, chars(header%to_str()))
@@ -2266,7 +2250,7 @@ contains
             call header%append("    !$omp parallel do schedule(static) default(none) "// &
                 "private(batch_hi) shared(batch_n")
             do g = 1, size(layout%names)
-                call header%append(", "//fg_chars(layout%names(g)))
+                call header%append(", "//chars(layout%names(g)))
             end do
             do j = 1, size(mapped_spec%args)
                 if (layout%arg_group(j) == 0) call header%append(", "// &
@@ -2383,10 +2367,10 @@ contains
             character(*), intent(in) :: rows
             character(:), allocatable :: text
             if (layout%widths(group) == 0) then
-                text = fg_chars(layout%names(group))
+                text = chars(layout%names(group))
                 if (rows /= ":") text = text//"("//rows//")"
             else
-                text = fg_chars(layout%names(group))//"("//rows//", "//chars(str(column))//")"
+                text = chars(layout%names(group))//"("//rows//", "//chars(str(column))//")"
             end if
         end function section
 

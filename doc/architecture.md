@@ -31,8 +31,9 @@ naming rule and lifetime contract.
 6. `src/council` compares supported engine answers and records disagreement.
 7. `src/verify` supplies independent real evaluation and three-valued checks.
 8. `src/codegen` selects shared subexpressions and owns symbolic lowering.
-   `fortsym_fortgen_adapter` maps its established scalar DAG to FortGen's
-   numerical Kernel IR; ordinary scalar Fortran/CUDA emission uses that backend.
+   `fortsym_kernel_ir` lowers expressions directly to FortGen's kernel IR.
+   FortGen owns this IR, the strings, names, targets and precisions of generated
+   code, and the emission of scalar kernels for every backend.
    Typed, Taylor and rigorous expression-aware generators retain their existing
    FortSym owners. Exact Expr IR and derivation history remain separate work.
 

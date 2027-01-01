@@ -6,7 +6,7 @@ program test_fortsym_metal
     use fortsym_kernel_ir, only: kernel_ir_t, lower_kernel_ir
     use fortsym_kernel, only: kernel_spec_t, emit_kernel
     use fortsym_kernel_emit
-    use fortsym_kernel_target, only: target_name, target_is_valid
+    use fortgen_kernel_target, only: target_name, target_is_valid
     implicit none
     type(arena_t), target :: arena
     type(expr_t) :: x, y, value, roots(2)
@@ -30,7 +30,7 @@ program test_fortsym_metal
     spec%args = [str('x'), str('y')]
     spec%outputs = [str('value'), str('derivative')]
     spec%target = TARGET_METAL
-    call check(TARGET_FORTRAN_OPENMP_SIMD == 5 .and. TARGET_METAL == 6, 'stable identities')
+    call check(TARGET_METAL == 5 .and. TARGET_FORTRAN_OPENMP_SIMD == 6, 'stable identities')
     call check(target_is_valid(TARGET_METAL), 'Metal target valid')
     call check(target_name(TARGET_METAL) == 'metal', 'Metal target name')
     source = emit_metal_device_ir(ir, spec, good, message)

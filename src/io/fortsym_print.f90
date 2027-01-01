@@ -23,10 +23,11 @@ module fortsym_print
     use fortsym_expr, only: expr_t
     use fortsym_algebraic, only: algebraic_to_real, algebraic_re, algebraic_im
     use fortsym_exact, only: exact_to_real, exact_sub, exact_div
-    use fortsym_names, only: valid_fortran_symbol, same_fortran_name
+    use fortgen_names, only: valid_fortran_symbol, same_fortran_name
     use fortsym_dialect, only: dialect_t, dialect, fn_spelling, const_spelling, &
-        DIA_NATIVE, DIA_FORTRAN, DIA_WOLFRAM, fortran_function_supported, &
-        fortran_function_arity_ok
+        DIA_NATIVE, DIA_FORTRAN, DIA_WOLFRAM
+    use fortgen_functions, only: fortran_function_supported, &
+        fortran_function_arity_ok, select_function
     use fortsym_context, only: kernel_binding_t
     use fortgen_string, only: shortest_decimal
     implicit none
@@ -627,7 +628,8 @@ contains
                 end if
             end do
         end if
-        ok = fortran_function_supported(name) .and. &
+        ! A selection is an operation of the kernel IR and not a Fortran function.
+        ok = fortran_function_supported(name) .and. .not. select_function(name) .and. &
             fortran_function_arity_ok(name, a%nargs_of(id))
         if (.not. ok .and. present(array_names) .and. a%nargs_of(id) == 1) then
             do k = 1, size(array_names)

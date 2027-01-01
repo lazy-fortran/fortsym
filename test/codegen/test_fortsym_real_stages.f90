@@ -2,12 +2,11 @@ program test_fortsym_real_stages
     use, intrinsic :: iso_fortran_env, only: real64
     use fortsym_arena, only: arena_t
     use fortsym_expr, only: expr_t, sym, operator(+), operator(-), operator(*), sin, pi_expr, real_expr, num, operator(**)
-    use fortsym_string, only: str
     use fortsym_fortgen_adapter, only: append_real_stage, real_stage_binding_t
     use fortgen_kernel_ir
     use fortgen_kernel_emit, only: kernel_emit_spec_t, emit_fortran_kernel_ir, &
         emit_cuda_device_ir, emit_metal_device_ir
-    use fortgen_string, only: fg_str => str, str_t, chars
+    use fortgen_string, only: str, str_t, chars
     implicit none
     type(arena_t), target :: arena
     type(expr_t) :: a, b, rounded, value, z
@@ -24,8 +23,8 @@ program test_fortsym_real_stages
     call arena%init()
     a = sym(arena, 'a'); b = sym(arena, 'b'); rounded = sym(arena, 'rounded')
     call kernel_ir_allocate(ir, 4, 2, 0)
-    ir%nodes(1)%operation = IR_SYMBOL; ir%nodes(1)%name = fg_str('x')
-    ir%nodes(2)%operation = IR_SYMBOL; ir%nodes(2)%name = fg_str('y')
+    ir%nodes(1)%operation = IR_SYMBOL; ir%nodes(1)%name = str('x')
+    ir%nodes(2)%operation = IR_SYMBOL; ir%nodes(2)%name = str('y')
     ir%nodes(1:2)%scalar_type = TYPE_REAL64
     ir%nodes(3:4)%operation = IR_CAST
     ir%nodes(3:4)%scalar_type = TYPE_REAL32
@@ -46,10 +45,10 @@ program test_fortsym_real_stages
     call check(ok, message)
     call add_node(IR_ADD, TYPE_REAL64, [n+1, residual(1)])
     ir%outputs = [bulk(1), residual(1), ir%n_nodes]
-    spec%name = fg_str('staged_product')
-    spec%args = [fg_str('x'), fg_str('y')]
+    spec%name = str('staged_product')
+    spec%args = [str('x'), str('y')]
     spec%arg_types = [TYPE_REAL64, TYPE_REAL64]
-    spec%outputs = [fg_str('bulk'), fg_str('residual'), fg_str('corrected')]
+    spec%outputs = [str('bulk'), str('residual'), str('corrected')]
     spec%output_types = [TYPE_REAL32, TYPE_REAL64, TYPE_REAL64]
     spec%policy%small_power_limit = 0
     spec%policy%fold_exact_constants = .false.
@@ -103,7 +102,7 @@ program test_fortsym_real_stages
         call check(ok, message)
         open(newunit=unit, file=trim(path), status='replace')
         write(unit,'(a)') chars(source)
-        spec%name = fg_str('staged_product_widened')
+        spec%name = str('staged_product_widened')
         ir%outputs(3) = n+1
         if (mode == 1) source = emit_fortran_kernel_ir(ir, spec, ok, message)
         if (mode == 2) source = emit_cuda_device_ir(ir, spec, ok, message)
@@ -113,7 +112,7 @@ program test_fortsym_real_stages
         call add_node(IR_LITERAL, TYPE_REAL64, [integer ::])
         ir%outputs(2) = ir%n_nodes
         ir%outputs(3) = n+1
-        spec%name = fg_str('staged_product_cse')
+        spec%name = str('staged_product_cse')
         if (mode == 1) source = emit_fortran_kernel_ir(ir, spec, ok, message)
         if (mode == 2) source = emit_cuda_device_ir(ir, spec, ok, message)
         call check(ok, message)
@@ -129,14 +128,14 @@ program test_fortsym_real_stages
         late_residual = ir%n_nodes
         call add_node(IR_ADD, TYPE_REAL64, [late_wide, late_residual])
         ir%outputs = [late_bulk, late_residual, ir%n_nodes]
-        spec%name = fg_str('staged_product_late_cast')
+        spec%name = str('staged_product_late_cast')
         if (mode == 1) source = emit_fortran_kernel_ir(ir, spec, ok, message)
         if (mode == 2) source = emit_cuda_device_ir(ir, spec, ok, message)
         call check(ok, message)
         write(unit,'(a)') chars(source)
         close(unit)
         ir = before
-        spec%name = fg_str('staged_product')
+        spec%name = str('staged_product')
     end do
 contains
     subroutine add_node(op, scalar, operands)

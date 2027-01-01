@@ -14,7 +14,7 @@ module fortsym_wl_f90
     use fortsym_eval, only: collect_free_symbols
     use fortsym_subs, only: subs_many
     use fortsym_kernel, only: kernel_spec_t, emit_kernel, KERNEL_SUBROUTINE
-    use fortsym_names, only: valid_fortran_name
+    use fortgen_names, only: valid_fortran_name
     use fortsym_print, only: print_expr_in, fortran_representable
     implicit none
     private
